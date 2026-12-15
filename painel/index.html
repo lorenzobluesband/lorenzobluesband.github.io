@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de prospecção</title>
+<meta name="claude:search" content="Painel de prospecção de shows de uma banda de blues-rock, com login: mapa das casas com música ao vivo no Rio, Niterói e serra, lista filtrável com contatos e Instagram, festivais, editais e guia de abordagem. Visual escuro com vermelho ferrugem e títulos condensados, como um CRM de booking com mapa.">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B0A0A;--panel:#1A1513;--line:#2A2522;--text:#F3EDE4;--soft:#DDD5CA;--muted:#A89F94;--accent:#B8432B;--accent-2:#E08A72;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;line-height:1.05;margin:0;letter-spacing:.3px}
+a{color:var(--accent-2)}
+button,select,input,textarea{font:16px Inter,sans-serif;color:var(--text)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--accent-2);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+/* login */
+#login{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 20%,#2a1510 0,var(--bg) 60%)}
+#login form{width:min(380px,100%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px 24px;text-align:center}
+#login img{width:150px;margin:0 auto 14px;display:block}
+#login h1{font-size:30px;margin-bottom:6px}
+#login p{color:var(--muted);margin:0 0 18px;font-size:15px}
+#login input{width:100%;margin-bottom:10px}
+.btn{background:var(--accent);border:0;border-radius:6px;min-height:46px;padding:10px 18px;font-weight:700;cursor:pointer;color:#fff}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--soft)}
+#lerr{color:var(--accent-2);min-height:22px;font-size:14px;margin:8px 0 0}
+/* app */
+#app{display:none}
+header{background:linear-gradient(180deg,#1d0f0b,var(--bg));border-bottom:1px solid var(--line);padding-top:16px}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.top img{width:74px}
+.top h1{font-size:clamp(28px,4.6vw,44px)}
+.top .who{margin-left:auto;color:var(--muted);font-size:14px;display:flex;gap:10px;align-items:center}
+.kpis{display:flex;flex-wrap:wrap;gap:26px;margin:16px 0}
+.kpis div{color:var(--muted);font-size:14px}
+.kpis b{display:block;font:400 34px/1 Anton,sans-serif;color:var(--text)}
+.kpis div:first-child b{color:var(--accent-2)}
+nav{display:flex;gap:2px;overflow-x:auto}
+nav button{flex:none;background:none;border:0;color:var(--muted);font:400 17px Anton,sans-serif;text-transform:uppercase;letter-spacing:.5px;padding:12px 14px;min-height:46px;cursor:pointer;border-bottom:3px solid transparent}
+nav button[aria-selected=true]{color:var(--text);border-color:var(--accent)}
+main{padding:16px 0 40px}
+.view{display:none}.view.on{display:block}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+select,input,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.filters input[type=search]{flex:1 1 220px}
+.count{color:var(--muted);font-size:14px;margin:0 0 8px}
+.mapwrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px}
+#map{height:min(70vh,640px);border-radius:8px;border:1px solid var(--line);background:#0f1418}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;max-height:min(70vh,640px);overflow:auto}
+.side h3{font-size:26px;margin-bottom:4px}
+.meta{color:var(--muted);font-size:14px}
+.contact{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.contact a,.contact span{display:inline-flex;align-items:center;gap:6px;background:#2a1712;border:1px solid #4a2a20;border-radius:20px;padding:6px 12px;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;overflow-wrap:anywhere}
+.contact a:hover{border-color:var(--accent-2)}
+.contact .none{background:none;border-style:dashed;color:var(--muted);font-weight:400}
+dl{margin:0;display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:5px 10px;font-size:15px}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--muted);margin:10px 0 0}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.c h4{font-size:21px;cursor:pointer}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:12.5px;padding:2px 9px;border-radius:20px;background:var(--line);color:var(--soft)}
+.tag.p1{background:var(--accent);color:#fff}.tag.p2{background:var(--accent-2);color:#1a1513}.tag.dr{background:#F3EDE4;color:#1a1513}
+.c .contact{margin:4px 0 0}
+.c .sty{font-size:14px;color:var(--soft)}
+.row2{display:flex;gap:8px;margin-top:auto;padding-top:6px}
+.row2 select{flex:1}.row2 .btn{min-height:44px;padding:8px 12px;font-size:14px}
+table{width:100%;border-collapse:collapse;background:var(--panel);font-size:15px;border-radius:8px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:400 14px Anton,sans-serif;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+td.ct{font-weight:600;color:var(--text);min-width:12em}
+td.ct a{color:var(--accent-2)}
+.note{font-size:14px;color:var(--muted);margin:10px 0}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;width:min(520px,94vw);padding:20px}
+dialog::backdrop{background:#000a}
+dialog textarea{width:100%;min-height:120px;margin:8px 0}
+.scroll{overflow-x:auto}
+@media(max-width:880px){.mapwrap{grid-template-columns:minmax(0,1fr)}.side{max-height:none}#map{height:56vh}.top .who{margin-left:0;width:100%}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-weight:400}.stack td:empty{display:none}}
+.ms{position:relative}
+.ms summary{list-style:none;cursor:pointer;min-height:44px;padding:10px 30px 10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);white-space:nowrap;font-size:15px}
+.ms summary::-webkit-details-marker{display:none}
+.ms summary::after{content:"▾";position:absolute;right:10px;top:11px;color:var(--muted)}
+.ms[open] summary{border-color:var(--accent-2)}
+.ms summary.on{border-color:var(--accent);color:var(--accent-2)}
+.ms .box{position:absolute;z-index:1000;top:calc(100% + 4px);left:0;min-width:230px;max-height:320px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 10px 30px #000a}
+.ms label{display:flex;gap:8px;align-items:center;padding:8px;border-radius:4px;cursor:pointer;font-size:15px}
+.ms label:hover{background:var(--line)}
+.ms input{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
+.ms .clr{background:none;border:0;color:var(--accent-2);padding:8px;cursor:pointer;font-size:14px}
+.fest{width:16px;height:16px;background:#F3EDE4;border:2px solid #B8432B;transform:rotate(45deg)}
+.leaflet-container{font:14px Inter,sans-serif;background:#0f1418}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text)}
+.leaflet-popup-content h4{font-size:18px;margin-bottom:4px}
+.leaflet-control-attribution{background:#0B0A0Acc!important;color:var(--muted)!important}.leaflet-control-attribution a{color:var(--muted)!important}
+.leaflet-tooltip{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.lbl{font:400 13px Anton,sans-serif;text-transform:uppercase;letter-spacing:.6px;color:#8d857b;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section id="login">
+<form id="lf" autocomplete="on">
+<img src="logo.png" alt="The Lorenzo Blues Band">
+<h1>Painel da banda</h1>
+<p>Prospecção de shows 2027. Entre com seu usuário.</p>
+<input id="lu" name="username" autocomplete="username" placeholder="Usuário" required>
+<input id="lp" name="password" type="password" autocomplete="current-password" placeholder="Senha" required>
+<button class="btn" style="width:100%">Entrar</button>
+<div id="lerr" role="alert"></div>
+</form>
+</section>
+
+<div id="app">
+<header><div class="wrap">
+<div class="top"><img src="logo.png" alt=""><h1>Prospecção 2027</h1><div class="who"><span id="who"></span><button class="btn ghost" id="out" type="button">Sair</button></div></div>
+<div class="kpis" id="kpis"></div>
+<nav role="tablist">
+<button role="tab" data-v="mapa" aria-selected="true">Mapa</button>
+<button role="tab" data-v="casas">Casas</button>
+<button role="tab" data-v="festivais">Festivais e eventos</button>
+<button role="tab" data-v="editais">Editais</button>
+<button role="tab" data-v="como">Como prospectar</button>
+</nav></div></header>
+<main class="wrap">
+<section class="view on" id="v-mapa">
+<div class="filters" data-f="casas"></div>
+<p class="count" id="cm"></p>
+<div class="mapwrap"><div id="map" role="img" aria-label="Mapa das casas"></div>
+<aside class="side" id="side"><h3>Escolha uma casa</h3><p class="meta">Toque num ponto para ver contato, Instagram, estilo e como agendar.</p></aside></div>
+<div class="legend"><span><i class="dot" style="background:#B8432B"></i>Prioridade 1</span><span><i class="dot" style="background:#E08A72"></i>Prioridade 2</span><span><i class="dot" style="background:#6f675e"></i>Prioridade 3</span><span><i class="dot" style="border:3px solid #F3EDE4"></i>Contorno claro: recebe banda com bateria</span></div>
+<p class="note">Posição exata quando há endereço; senão, aproximada pelo bairro ou cidade (indicado na ficha).</p>
+</section>
+<section class="view" id="v-casas"><div class="filters" data-f="casas"></div><p class="count" id="cc"></p><div class="list" id="list"></div>
+<p class="note">O status marcado aqui fica salvo só neste aparelho. Use "Anotar" para mandar a atualização ao Claude, que grava para todos.</p></section>
+<section class="view" id="v-festivais"><div class="filters" data-f="fest"></div><p class="count" id="cf"></p><div class="scroll"><table class="stack" id="tf"></table></div></section>
+<section class="view" id="v-editais"><div class="filters" data-f="edit"></div><p class="count" id="ce"></p><div class="scroll"><table class="stack" id="te"></table></div></section>
+<section class="view" id="v-como"><div class="filters" data-f="como"></div><div class="scroll"><table class="stack" id="tc"></table></div></section>
+</main>
+</div>
+
+<dialog id="dlg"><h3 id="dt">Anotar</h3><p class="meta">Escreva o que aconteceu (contato feito, resposta, data fechada). O texto abaixo vai pronto para colar no chat com o Claude.</p>
+<textarea id="dn" placeholder="Ex.: falei com o dono pelo WhatsApp, pediu vídeo e datas de março"></textarea>
+<textarea id="dout" readonly aria-label="Texto para enviar"></textarea>
+<div class="row2"><button class="btn" id="dcopy" type="button">Copiar texto</button><button class="btn ghost" id="dclose" type="button">Fechar</button></div>
+<p class="meta" id="dmsg"></p></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STATUS=['A fazer','Enviado','Respondeu','Negociando','Fechado','Não agora','Sem resposta'];
+const STY=[['Blues',/blues/i],['Rock',/rock|grunge|metal|punk/i],['Jazz',/jazz/i],['Tributos/covers',/tribut|cover/i],['MPB/samba',/mpb|samba|pagode|choro|bossa/i],['Pop',/\bpop\b/i],['Soul/funk',/soul|funk/i],['Acústico',/acúst|acust|voz e viol|duo/i]];
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let D,casas=[],map,layer,coast,user='',saved={};
+async function decrypt(u,p){
+ const enc=await fetch('dados.enc.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()});
+ const e=enc.users[u.toLowerCase().trim()];if(!e)throw new Error('user');
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveKey']);
+ const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(e.salt),iterations:enc.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(e.iv)},kek,b64(e.key));
+ const dk=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+ const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
+ sessionStorage.setItem('lbb-k',JSON.stringify([u,btoa(String.fromCharCode(...new Uint8Array(raw)))]));
+ return JSON.parse(new TextDecoder().decode(pt));
+}
+async function resume(){
+ try{const s=JSON.parse(sessionStorage.getItem('lbb-k')||'null');if(!s)return null;
+  const enc=await fetch('dados.enc.json',{cache:'no-store'}).then(r=>r.json());
+  const dk=await crypto.subtle.importKey('raw',b64(s[1]),'AES-GCM',false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
+  user=s[0];return JSON.parse(new TextDecoder().decode(pt));}catch(e){return null}
+}
+const bat=v=>{v=(v||'').toLowerCase();if(/duo|trio|acúst|acust/.test(v))return'Só duo/trio';if(v.startsWith('sim'))return'Sim';if(/^n[aã]o/.test(v))return/sei/.test(v)?'Não sei':'Não';return'Não sei'};
+const reg=c=>/primeira/i.test(c.regiao)?(/itaipava|petr/i.test(c.bairro)?'Petrópolis/Itaipava':/penedo/i.test(c.bairro)?'Penedo':/barra|recreio/i.test(c.bairro)?'Rio – Zona Oeste':'Rio – Zona Sul/Centro'):c.regiao;
+const igU=h=>{const m=(h||'').match(/@([\w.]+)/);return m?'https://www.instagram.com/'+m[1]+'/':''};
+const pcol=p=>p==='1'?'#B8432B':p==='2'?'#E08A72':'#6f675e';
+const styles=t=>STY.filter(([,r])=>r.test(t||'')).map(([n])=>n);
+function contacts(c){
+ const out=[],t=[c.contato,c.site].join(' ');
+ const ig=igU(c.ig);if(ig)out.push(`<a href="${ig}" target="_blank" rel="noopener">Instagram ${esc(c.ig.match(/@[\w.]+/)[0])}</a>`);
+ const phones=[...new Set((c.contato||'').match(/\(?\d{2,3}\)?\s?9?\d{4}[-\s]?\d{4}/g)||[])];
+ phones.forEach(p=>{const d=p.replace(/\D/g,'').replace(/^0/,'');const n=d.length<=11?'55'+d:d;out.push(`<a href="https://wa.me/${n}" target="_blank" rel="noopener">WhatsApp ${esc(p)}</a>`)});
+ const mails=[...new Set(t.match(/[\w.+-]+@[\w-]+\.[\w.]+/g)||[])].filter(m=>!/^@/.test(m));
+ mails.forEach(m=>out.push(`<span>${esc(m)}</span>`));
+ const s=(c.site||'').trim();if(s&&!/\s/.test(s)&&/\.[a-z]{2,}/i.test(s)&&!/@/.test(s))out.push(`<a href="${esc(/^http/.test(s)?s:'https://'+s)}" target="_blank" rel="noopener">${esc(s.replace(/^https?:\/\//,'').slice(0,34))}</a>`);
+ if(!phones.length&&!mails.length&&c.contato&&!/n[aã]o encontr/i.test(c.contato))out.push(`<span>${esc(c.contato)}</span>`);
+ return out.length?out.join(''):'<span class="none">Sem contato público: usar DM do Instagram</span>';
+}
+function prep(){
+ const seen={};
+ try{saved=JSON.parse(localStorage.getItem('lbb-status')||'{}')}catch(e){}
+ casas=D.casas.map(c=>{let lat=c.lat,lon=c.lon;
+  if(lat&&c.geo!=='endereço'&&c.geo!=='nome'){const k=lat.toFixed(3)+lon.toFixed(3),n=seen[k]=(seen[k]||0)+1,a=n*2.4;lat+=Math.sin(a)*.0025*Math.sqrt(n);lon+=Math.cos(a)*.0025*Math.sqrt(n)}
+  return{...c,r:reg(c),b:bat(c.bateria),sty:styles([c.estilos,c.musica,c.bandas].join(' ')),lat,lon,st:saved[c.id]||c.status||'A fazer'}});
+ D.festivais.forEach(f=>{f._uf=/\bRJ\b|rio de janeiro|niter|petr|itaipava|friburgo|ostras|penedo|maricá|búzios|paraty|teres/i.test(f['Cidade/UF']||'')?'Estado do RJ':'Outros estados';f._sty=styles([f.Estilo,f.Nome].join(' '))});
+}
+const opts=(a,first)=>`<option value="">${first}</option>`+a.map(x=>`<option>${esc(x)}</option>`).join('');
+const LAB={r:'Região',sty:'Estilo',p:'Prioridade',b:'Bateria',st:'Status',ct:'Contato',lay:'No mapa',uf:'Região',qp:'Quem pode'};
+function ms(k,a){return`<details class="ms" data-k="${k}"><summary>${LAB[k]}: todos</summary><div class="box">${a.map(x=>`<label><input type="checkbox" value="${esc(x)}">${esc(x)}</label>`).join('')}<button type="button" class="clr">Limpar</button></div></details>`}
+function buildFilters(){
+ const regs=[...new Set(casas.map(c=>c.r))].sort(),S=STY.map(s=>s[0]);
+ const F={
+  casas:`<input type="search" data-k="q" placeholder="Buscar casa, bairro, banda, contato">${ms('lay',['Casas','Festivais e eventos'])}${ms('r',regs)}${ms('sty',S)}${ms('p',['1','2','3'])}${ms('b',['Sim','Só duo/trio','Não','Não sei'])}${ms('st',STATUS)}${ms('ct',['Com WhatsApp/telefone','Com e-mail','Só Instagram'])}`,
+  fest:`<input type="search" data-k="q" placeholder="Buscar festival, cidade, produtor">${ms('uf',['Estado do RJ','Outros estados'])}${ms('sty',S)}${ms('p',[...new Set(D.festivais.map(f=>f.Prioridade).filter(Boolean))].sort())}`,
+  edit:`<input type="search" data-k="q" placeholder="Buscar edital, quem pode, o que financia">${ms('qp',['PF','MEI','CNPJ'])}`,
+  como:`<input type="search" data-k="q" placeholder="Buscar canal ou tipo de contratante">`};
+ $$('.filters').forEach(el=>{el.innerHTML=F[el.dataset.f]});
+ $$('.filters[data-f="casas"] .ms[data-k="lay"]').forEach(d=>d.querySelector('summary').textContent='No mapa: casas e festivais');
+ $$('#v-casas .ms[data-k="lay"]').forEach(d=>d.remove());
+}
+const st={casas:{},fest:{},edit:{},como:{}};
+const has=(g,k,v)=>{const s=st[g][k];return!s||!s.size||s.has(v)},any=(g,k,arr)=>{const s=st[g][k];return!s||!s.size||arr.some(v=>s.has(v))};
+const hasPhone=c=>/\d{4}[-\s]?\d{4}/.test(c.contato||''),hasMail=c=>/[\w.+-]+@[\w-]+\.\w/.test([c.contato,c.site].join(' '));
+const ctype=c=>hasPhone(c)?['Com WhatsApp/telefone'].concat(hasMail(c)?['Com e-mail']:[]):hasMail(c)?['Com e-mail']:igU(c.ig)?['Só Instagram']:[];
+function fCasas(){const q=(st.casas.q||'').toLowerCase();
+ return casas.filter(c=>has('casas','r',c.r)&&any('casas','sty',c.sty)&&has('casas','p',c.prio)&&has('casas','b',c.b)&&has('casas','st',c.st)&&any('casas','ct',ctype(c))
+  &&(!q||[c.nome,c.bairro,c.estilos,c.bandas,c.ig,c.musica,c.contato].join(' ').toLowerCase().includes(q)))}
+function fFest(){const f=st.fest,q=(f.q||'').toLowerCase();
+ return D.festivais.filter(x=>has('fest','uf',x._uf)&&any('fest','sty',x._sty)&&has('fest','p',x.Prioridade)&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)))}
+function ficha(c){
+ const g='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.nome+' '+(c.end||c.bairro));
+ const row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:'';
+ return`<h3>${esc(c.nome)}</h3><p class="meta">${esc(c.bairro)} · ${esc(c.r)} · prioridade ${esc(c.prio)} · ${esc(c.st)}</p>
+ <div class="contact">${contacts(c)}</div><dl>
+ ${row('Seguidores',esc(c.seg))}${row('Último post',esc(c.ultimo))}${row('Bateria',esc(c.b))}${row('Estilos',esc(c.estilos))}${row('Música',esc(c.musica))}
+ ${row('Bandas',esc(c.bandas))}${row('Agendar',esc(c.como))}${row('Pagamento',esc(c.pag))}${row('Endereço',esc(c.end))}
+ ${row('Conhecida',esc(c.conhecida))}${row('Obs.',esc(c.obs))}${row('No mapa',c.geo==='endereço'||c.geo==='nome'?'pelo endereço':'aproximado ('+esc(c.geo||'sem local')+')')}
+ ${row('Rotas',`<a href="${g}" target="_blank" rel="noopener">Abrir no Google Maps</a>`)}</dl>
+ <div class="row2"><select class="st" data-id="${c.id}" aria-label="Status">${STATUS.map(s=>`<option${s===c.st?' selected':''}>${s}</option>`).join('')}</select><button class="btn ghost an" data-id="${c.id}" type="button">Anotar</button></div>`;
+}
+function drawMap(list){
+ if(!window.L){$('#map').textContent='O mapa não carregou. A aba Casas continua funcionando.';return}
+ if(!map){map=L.map('map').setView([-22.92,-43.25],10);
+  const t=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap · © CARTO'}).addTo(map);
+  let fell=false;t.on('tileerror',()=>{if(fell)return;fell=true;fetch('costa.json').then(r=>r.json()).then(g=>{L.geoJSON(g,{style:{color:'#3a332d',weight:1,fillColor:'#1b1714',fillOpacity:1},interactive:false}).addTo(map).bringToBack()}).catch(()=>{})});
+  layer=L.layerGroup().addTo(map);}
+ layer.clearLayers();const pts=[];const lay=st.casas.lay;const showC=!lay||!lay.size||lay.has('Casas'),showF=!lay||!lay.size||lay.has('Festivais e eventos');
+ if(showC)list.forEach(c=>{if(!c.lat)return;pts.push([c.lat,c.lon]);
+  L.circleMarker([c.lat,c.lon],{radius:c.prio==='1'?9:7,fillColor:pcol(c.prio),fillOpacity:.95,color:c.b==='Sim'?'#F3EDE4':'#0B0A0A',weight:c.b==='Sim'?3:1}).bindTooltip(c.nome).on('click',()=>{$('#side').innerHTML=ficha(c)}).addTo(layer)});
+ let nf=0;if(showF)fFestMap().forEach(f=>{if(!f.lat)return;nf++;
+  L.marker([f.lat,f.lon],{icon:L.divIcon({className:'',html:'<div class="fest"></div>',iconSize:[16,16]})}).bindTooltip(f.Nome).on('click',()=>{$('#side').innerHTML=fichaF(f)}).addTo(layer)});
+ $('#cm').textContent=`${showC?pts.length+' casas':''}${showC&&showF?' e ':''}${showF?nf+' festivais/eventos':''} no mapa`;
+ if(pts.length)map.fitBounds(pts,{padding:[24,24],maxZoom:14});
+}
+function drawList(list){
+ $('#cc').textContent=`${list.length} casas`;const o={'1':0,'2':1,'3':2};
+ $('#list').innerHTML=list.slice().sort((a,b)=>(o[a.prio]??3)-(o[b.prio]??3)||a.nome.localeCompare(b.nome)).map(c=>`<article class="c"><h4 data-id="${c.id}" title="Ver no mapa">${esc(c.nome)}</h4>
+ <div class="meta">${esc(c.bairro)} · ${esc(c.r)}${c.ultimo?' · post '+esc(c.ultimo):''}</div>
+ <div class="tags"><span class="tag p${esc(c.prio)}">P${esc(c.prio)}</span>${c.b==='Sim'?'<span class="tag dr">banda c/ bateria</span>':c.b==='Só duo/trio'?'<span class="tag">duo/trio</span>':''}<span class="tag">${esc(c.st)}</span>${c.sty.slice(0,3).map(s=>`<span class="tag">${esc(s)}</span>`).join('')}</div>
+ <div class="contact">${contacts(c)}</div>
+ ${c.bandas?`<div class="sty">Tocaram: ${esc(c.bandas)}</div>`:''}
+ <div class="row2"><select class="st" data-id="${c.id}" aria-label="Status">${STATUS.map(s=>`<option${s===c.st?' selected':''}>${s}</option>`).join('')}</select><button class="btn ghost an" data-id="${c.id}" type="button">Anotar</button></div></article>`).join('');
+}
+function linkify(v){return/^https?:\/\/\S+$/.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">abrir</a>`:esc(v).replace(/(@[\w.]{3,})/g,m=>`<a href="https://www.instagram.com/${m.slice(1)}/" target="_blank" rel="noopener">${m}</a>`)}
+function table(id,rows,cols,ctCol){
+ $(id).innerHTML=`<thead><tr>${cols.map(c=>`<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td${c[0]===ctCol?' class="ct"':''}>${linkify(r[c[0]]||'')}</td>`).join('')}</tr>`).join('')}</tbody>`;
+}
+function fFestMap(){const s=st.casas.sty,q=(st.casas.q||'').toLowerCase();return D.festivais.filter(x=>(!s||!s.size||x._sty.some(v=>s.has(v)))&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)))}
+function fichaF(f){const row=(k,v)=>v?`<dt>${k}</dt><dd>${linkify(v)}</dd>`:'';
+ return`<h3>${esc(f.Nome)}</h3><p class="meta">Festival / evento · ${esc(f['Cidade/UF'])}</p><div class="contact">${f['Organizador/contato']?`<span>${linkify(f['Organizador/contato'])}</span>`:'<span class="none">Contato não encontrado</span>'}</div><dl>
+ ${row('Estilo',f.Estilo)}${row('Última edição',f['Última edição'])}${row('Janela 2027',f['Janela 2027 (estimada?)'])}${row('Como entrar',f['Como entrar'])}${row('Requisitos',f.Requisitos)}${row('Prioridade',f.Prioridade)}${row('Fonte',f.Fonte)}</dl>`}
+function drawFest(){const l=fFest();
+ $('#cf').textContent=`${l.length} festivais e eventos`;
+ table('#tf',l,[['Nome','Nome'],['Organizador/contato','Contato / organizador'],['Cidade/UF','Cidade/UF'],['Estilo','Estilo'],['Janela 2027 (estimada?)','Janela 2027'],['Como entrar','Como entrar'],['Requisitos','Requisitos'],['Prioridade','Prior.'],['Fonte','Fonte']],'Organizador/contato')}
+function drawEdit(){const f=st.edit,q=(f.q||'').toLowerCase(),s=f.qp;
+ const l=D.editais.filter(x=>(!s||!s.size||[...s].some(v=>new RegExp(v,'i').test(x['Quem pode (PF/MEI/CNPJ)']||'')))&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)));
+ $('#ce').textContent=`${l.length} editais e leis`;
+ table('#te',l,[['Nome','Nome'],['Link','Contato / link'],['Quem pode (PF/MEI/CNPJ)','Quem pode'],['O que financia','O que financia'],['Próxima janela','Próxima janela'],['Calendário típico','Calendário'],['Observação','Observação']],'Link')}
+function drawComo(){const q=(st.como.q||'').toLowerCase();
+ table('#tc',D.como.filter(x=>!q||Object.values(x).join(' ').toLowerCase().includes(q)),[['Canal/tipo de contratante','Canal / contratante'],['Como abordar','Como abordar'],['Material a mandar','Material'],['Follow-up','Follow-up'],['Observação','Observação']],'')}
+function render(){const v=$('.view.on').id.slice(2);
+ if(v==='mapa')drawMap(fCasas());if(v==='casas')drawList(fCasas());if(v==='festivais')drawFest();if(v==='editais')drawEdit();if(v==='como')drawComo();}
+function syncFilters(g){$$(`.filters[data-f="${g}"]`).forEach(el=>{el.querySelectorAll('input[type=search]').forEach(i=>{i.value=st[g].q||''});
+ el.querySelectorAll('.ms').forEach(d=>{const k=d.dataset.k,s=st[g][k]||new Set();d.querySelectorAll('input').forEach(i=>{i.checked=s.has(i.value)});
+  const sm=d.querySelector('summary');if(k==='lay'&&!s.size){sm.textContent='No mapa: casas e festivais';sm.classList.remove('on');return}
+  sm.textContent=LAB[k]+': '+(s.size?(s.size===1?[...s][0]:s.size+' escolhidos'):'todos');sm.classList.toggle('on',!!s.size)})})}
+function show(v){$$('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));$$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+ if(v==='mapa'||v==='casas')syncFilters('casas');render();if(v==='mapa')setTimeout(()=>map&&map.invalidateSize(),60)}
+function kpis(){const n=(f)=>casas.filter(f).length;
+ $('#kpis').innerHTML=[[n(c=>c.prio==='1'),'casas prioridade 1'],[n(c=>c.b==='Sim'),'recebem banda com bateria'],[casas.length,'casas mapeadas'],[n(c=>hasPhone(c)||hasMail(c)),'com WhatsApp ou e-mail'],[n(c=>c.checado_ig==='sim')+'/'+casas.length,'checadas no Instagram'],[D.festivais.length,'festivais e eventos']].map(([a,t])=>`<div><b>${esc(a)}</b>${t}</div>`).join('')}
+function start(){$('#login').style.display='none';$('#app').style.display='block';$('#who').textContent='Olá, '+user.charAt(0).toUpperCase()+user.slice(1);
+ prep();buildFilters();kpis();const h=location.hash.slice(1);show(['mapa','casas','festivais','editais','como'].includes(h)?h:'mapa')}
+$('#lf').addEventListener('submit',async e=>{e.preventDefault();$('#lerr').textContent='Abrindo…';
+ try{D=await decrypt($('#lu').value,$('#lp').value);user=$('#lu').value.toLowerCase().trim();$('#lerr').textContent='';start()}
+ catch(err){$('#lerr').textContent='Usuário ou senha não conferem.'}});
+$('#out').addEventListener('click',()=>{sessionStorage.removeItem('lbb-k');location.hash='';location.reload()});
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){show(b.dataset.v);history.replaceState(null,'','#'+b.dataset.v)}});
+document.addEventListener('input',e=>{const box=e.target.closest('.filters');if(!box)return;const g=box.dataset.f;
+ if(e.target.type==='search'){st[g].q=e.target.value;render();return}
+ const d=e.target.closest('.ms');if(!d)return;st[g][d.dataset.k]=new Set([...d.querySelectorAll('input:checked')].map(i=>i.value));syncFilters(g);render()});
+document.addEventListener('click',e=>{const c=e.target.closest('.ms .clr');if(c){const d=c.closest('.ms'),g=d.closest('.filters').dataset.f;st[g][d.dataset.k]=new Set();syncFilters(g);render();return}
+ if(!e.target.closest('.ms'))$$('.ms[open]').forEach(d=>d.open=false)});
+document.addEventListener('change',e=>{if(!e.target.classList.contains('st'))return;const id=e.target.dataset.id;saved[id]=e.target.value;const c=casas.find(x=>String(x.id)===id);if(c)c.st=e.target.value;try{localStorage.setItem('lbb-status',JSON.stringify(saved))}catch(err){}render()});
+let cur=null;const upd=()=>{if(cur)$('#dout').value=`[Painel] ${user} — ${cur.nome} (${cur.bairro})\nStatus: ${cur.st}\nNota: ${$('#dn').value.trim()}`};
+document.addEventListener('click',e=>{const a=e.target.closest('.an');if(a){cur=casas.find(x=>String(x.id)===a.dataset.id);$('#dt').textContent='Anotar · '+cur.nome;$('#dn').value='';$('#dmsg').textContent='';upd();$('#dlg').showModal();return}
+ const h=e.target.closest('h4[data-id]');if(h){const c=casas.find(x=>String(x.id)===h.dataset.id);show('mapa');history.replaceState(null,'','#mapa');$('#side').innerHTML=ficha(c);if(map&&c.lat)map.setView([c.lat,c.lon],15)}});
+$('#dn').addEventListener('input',upd);
+$('#dclose').addEventListener('click',()=>$('#dlg').close());
+$('#dcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#dout').value);$('#dmsg').textContent='Copiado. Cole no chat com o Claude.'}catch(err){$('#dout').select();$('#dmsg').textContent='Selecionei o texto: copie manualmente.'}});
+resume().then(d=>{if(d){D=d;start()}});
+}
+</script>
+</body>
+</html>
