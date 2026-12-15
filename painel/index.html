@@ -96,6 +96,7 @@ dialog textarea{width:100%;min-height:120px;margin:8px 0}
 .ms .clr{background:none;border:0;color:var(--accent-2);padding:8px;cursor:pointer;font-size:14px}
 .fest{width:16px;height:16px;background:#F3EDE4;border:2px solid #B8432B;transform:rotate(45deg)}
 .leaflet-container{font:14px Inter,sans-serif;background:#0f1418}
+.osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.5)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text)}
 .leaflet-popup-content h4{font-size:18px;margin-bottom:4px}
 .leaflet-control-attribution{background:#0B0A0Acc!important;color:var(--muted)!important}.leaflet-control-attribution a{color:var(--muted)!important}
@@ -201,16 +202,22 @@ function prep(){
  casas=D.casas.map(c=>{let lat=c.lat,lon=c.lon;
   if(lat&&c.geo!=='endereço'&&c.geo!=='nome'){const k=lat.toFixed(3)+lon.toFixed(3),n=seen[k]=(seen[k]||0)+1,a=n*2.4;lat+=Math.sin(a)*.0025*Math.sqrt(n);lon+=Math.cos(a)*.0025*Math.sqrt(n)}
   return{...c,r:reg(c),b:bat(c.bateria),sty:styles([c.estilos,c.musica,c.bandas].join(' ')),lat,lon,st:saved[c.id]||c.status||'A fazer'}});
- D.festivais.forEach(f=>{f._uf=/\bRJ\b|rio de janeiro|niter|petr|itaipava|friburgo|ostras|penedo|maricá|búzios|paraty|teres/i.test(f['Cidade/UF']||'')?'Estado do RJ':'Outros estados';f._sty=styles([f.Estilo,f.Nome].join(' '))});
+ const UFN={RJ:'Rio de Janeiro',MG:'Minas Gerais',SP:'São Paulo',ES:'Espírito Santo',RS:'Rio Grande do Sul',PR:'Paraná',SC:'Santa Catarina',GO:'Goiás',DF:'Distrito Federal',PE:'Pernambuco',BA:'Bahia',CE:'Ceará'};
+ const ufOf=t=>{t=t||'';const m=t.match(/\b(RJ|MG|SP|ES|RS|PR|SC|GO|DF|PE|BA|CE)\b/);if(m)return UFN[m[1]];
+  if(/barbacena|juiz de fora|tiradentes|são joão del|ibitipoca|carrancas|lafaiete|santos dumont|matias barbosa|ouro preto/i.test(t))return UFN.MG;
+  if(/cunha|guaratinguet|lorena|campos do jord/i.test(t))return UFN.SP;return UFN.RJ};
+ const cityOf=t=>(t||'').split(/ [–-] |\(|;|,/)[0].replace(/\/[A-Z]{2}$/,'').trim();
+ casas.forEach(c=>{c.uf=ufOf(c.r+' '+c.bairro)});
+ D.festivais.forEach(f=>{f._uf=ufOf(f['Cidade/UF']);f._city=cityOf(f['Cidade/UF']);f._sty=styles([f.Estilo,f.Nome].join(' '))});
 }
 const opts=(a,first)=>`<option value="">${first}</option>`+a.map(x=>`<option>${esc(x)}</option>`).join('');
-const LAB={r:'Região',sty:'Estilo',p:'Prioridade',b:'Bateria',st:'Status',ct:'Contato',lay:'No mapa',uf:'Região',qp:'Quem pode'};
+const LAB={r:'Região',sty:'Estilo',p:'Prioridade',b:'Bateria',st:'Status',ct:'Contato',lay:'No mapa',uf:'Estado',city:'Cidade',qp:'Quem pode'};
 function ms(k,a){return`<details class="ms" data-k="${k}"><summary>${LAB[k]}: todos</summary><div class="box">${a.map(x=>`<label><input type="checkbox" value="${esc(x)}">${esc(x)}</label>`).join('')}<button type="button" class="clr">Limpar</button></div></details>`}
 function buildFilters(){
  const regs=[...new Set(casas.map(c=>c.r))].sort(),S=STY.map(s=>s[0]);
  const F={
-  casas:`<input type="search" data-k="q" placeholder="Buscar casa, bairro, banda, contato">${ms('lay',['Casas','Festivais e eventos'])}${ms('r',regs)}${ms('sty',S)}${ms('p',['1','2','3'])}${ms('b',['Sim','Só duo/trio','Não','Não sei'])}${ms('st',STATUS)}${ms('ct',['Com WhatsApp/telefone','Com e-mail','Só Instagram'])}`,
-  fest:`<input type="search" data-k="q" placeholder="Buscar festival, cidade, produtor">${ms('uf',['Estado do RJ','Outros estados'])}${ms('sty',S)}${ms('p',[...new Set(D.festivais.map(f=>f.Prioridade).filter(Boolean))].sort())}`,
+  casas:`<input type="search" data-k="q" placeholder="Buscar casa, bairro, banda, contato">${ms('lay',['Casas','Festivais e eventos'])}${ms('uf',[...new Set(casas.map(c=>c.uf))].sort())}${ms('r',regs)}${ms('sty',S)}${ms('p',['1','2','3'])}${ms('b',['Sim','Só duo/trio','Não','Não sei'])}${ms('st',STATUS)}${ms('ct',['Com WhatsApp/telefone','Com e-mail','Só Instagram'])}`,
+  fest:`<input type="search" data-k="q" placeholder="Buscar festival, cidade, produtor">${ms('uf',[...new Set(D.festivais.map(f=>f._uf))].sort())}${ms('city',[...new Set(D.festivais.map(f=>f._city))].sort((a,b)=>a.localeCompare(b)))}${ms('sty',S)}${ms('p',[...new Set(D.festivais.map(f=>f.Prioridade).filter(Boolean))].sort())}`,
   edit:`<input type="search" data-k="q" placeholder="Buscar edital, quem pode, o que financia">${ms('qp',['PF','MEI','CNPJ'])}`,
   como:`<input type="search" data-k="q" placeholder="Buscar canal ou tipo de contratante">`};
  $$('.filters').forEach(el=>{el.innerHTML=F[el.dataset.f]});
@@ -222,10 +229,10 @@ const has=(g,k,v)=>{const s=st[g][k];return!s||!s.size||s.has(v)},any=(g,k,arr)=
 const hasPhone=c=>/\d{4}[-\s]?\d{4}/.test(c.contato||''),hasMail=c=>/[\w.+-]+@[\w-]+\.\w/.test([c.contato,c.site].join(' '));
 const ctype=c=>hasPhone(c)?['Com WhatsApp/telefone'].concat(hasMail(c)?['Com e-mail']:[]):hasMail(c)?['Com e-mail']:igU(c.ig)?['Só Instagram']:[];
 function fCasas(){const q=(st.casas.q||'').toLowerCase();
- return casas.filter(c=>has('casas','r',c.r)&&any('casas','sty',c.sty)&&has('casas','p',c.prio)&&has('casas','b',c.b)&&has('casas','st',c.st)&&any('casas','ct',ctype(c))
+ return casas.filter(c=>has('casas','uf',c.uf)&&has('casas','r',c.r)&&any('casas','sty',c.sty)&&has('casas','p',c.prio)&&has('casas','b',c.b)&&has('casas','st',c.st)&&any('casas','ct',ctype(c))
   &&(!q||[c.nome,c.bairro,c.estilos,c.bandas,c.ig,c.musica,c.contato].join(' ').toLowerCase().includes(q)))}
 function fFest(){const f=st.fest,q=(f.q||'').toLowerCase();
- return D.festivais.filter(x=>has('fest','uf',x._uf)&&any('fest','sty',x._sty)&&has('fest','p',x.Prioridade)&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)))}
+ return D.festivais.filter(x=>has('fest','uf',x._uf)&&has('fest','city',x._city)&&any('fest','sty',x._sty)&&has('fest','p',x.Prioridade)&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)))}
 function ficha(c){
  const g='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.nome+' '+(c.end||c.bairro));
  const row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:'';
@@ -240,7 +247,7 @@ function ficha(c){
 function drawMap(list){
  if(!window.L){$('#map').textContent='O mapa não carregou. A aba Casas continua funcionando.';return}
  if(!map){map=L.map('map').setView([-22.92,-43.25],10);
-  const t=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap · © CARTO'}).addTo(map);
+  const t=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-dark',attribution:'© OpenStreetMap'}).addTo(map);
   let fell=false;t.on('tileerror',()=>{if(fell)return;fell=true;fetch('costa.json').then(r=>r.json()).then(g=>{L.geoJSON(g,{style:{color:'#3a332d',weight:1,fillColor:'#1b1714',fillOpacity:1},interactive:false}).addTo(map).bringToBack()}).catch(()=>{})});
   layer=L.layerGroup().addTo(map);}
  layer.clearLayers();const pts=[];const lay=st.casas.lay;const showC=!lay||!lay.size||lay.has('Casas'),showF=!lay||!lay.size||lay.has('Festivais e eventos');
@@ -264,7 +271,7 @@ function linkify(v){return/^https?:\/\/\S+$/.test(v)?`<a href="${esc(v)}" target
 function table(id,rows,cols,ctCol){
  $(id).innerHTML=`<thead><tr>${cols.map(c=>`<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td${c[0]===ctCol?' class="ct"':''}>${linkify(r[c[0]]||'')}</td>`).join('')}</tr>`).join('')}</tbody>`;
 }
-function fFestMap(){const s=st.casas.sty,q=(st.casas.q||'').toLowerCase();return D.festivais.filter(x=>(!s||!s.size||x._sty.some(v=>s.has(v)))&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)))}
+function fFestMap(){const s=st.casas.sty,q=(st.casas.q||'').toLowerCase();return D.festivais.filter(x=>has('casas','uf',x._uf)&&(!s||!s.size||x._sty.some(v=>s.has(v)))&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)))}
 function fichaF(f){const row=(k,v)=>v?`<dt>${k}</dt><dd>${linkify(v)}</dd>`:'';
  return`<h3>${esc(f.Nome)}</h3><p class="meta">Festival / evento · ${esc(f['Cidade/UF'])}</p><div class="contact">${f['Organizador/contato']?`<span>${linkify(f['Organizador/contato'])}</span>`:'<span class="none">Contato não encontrado</span>'}</div><dl>
  ${row('Estilo',f.Estilo)}${row('Última edição',f['Última edição'])}${row('Janela 2027',f['Janela 2027 (estimada?)'])}${row('Como entrar',f['Como entrar'])}${row('Requisitos',f.Requisitos)}${row('Prioridade',f.Prioridade)}${row('Fonte',f.Fonte)}</dl>`}
