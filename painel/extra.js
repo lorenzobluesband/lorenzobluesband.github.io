@@ -1,0 +1,162 @@
+/* Painel LBB — recursos de trabalho: histórico de contatos, mensagem pronta, Hoje, Agenda, Números, viagem, pós-show.
+   Registros ("eventos") ficam: (1) neste aparelho, (2) no arquivo cifrado do GitHub se D.sync existir, (3) base vinda do Claude em D.eventos. */
+(function(){
+const TODAY=()=>new Date().toISOString().slice(0,10);
+const fmt=d=>d?d.split('-').reverse().join('/'):'';
+const days=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
+const NOME={lorenzo:'Lorenzo Dreis',thiago:'Thiago',levy:'Levy',cesar:'Cesar'};
+const TIPOS={presenca:'Presença (comentário/curtida)',contato:'Contato enviado',resposta:'Resposta da casa',show:'Show marcado',posshow:'Pós-show',nota:'Nota'};
+const CANAIS=['WhatsApp','E-mail','Instagram DM','Instagram comentário','Telefone','Pessoalmente'];
+let EV=[],SH=null,syncState='local';
+
+/* ---------- armazenamento ---------- */
+const b64e=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
+async function key(){const s=JSON.parse(sessionStorage.getItem('lbb-k')||'null');return crypto.subtle.importKey('raw',b64(s[1]),'AES-GCM',false,['encrypt','decrypt'])}
+async function enc(obj){const iv=crypto.getRandomValues(new Uint8Array(12));const d=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(),new TextEncoder().encode(JSON.stringify(obj)));return{iv:b64e(iv),data:b64e(d)}}
+async function dec(o){const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(o.iv)},await key(),b64(o.data));return JSON.parse(new TextDecoder().decode(p))}
+const merge=(...ls)=>{const m=new Map();ls.flat().forEach(e=>{if(e&&e.id&&(!m.has(e.id)||(e.v||0)>=(m.get(e.id).v||0)))m.set(e.id,e)});return[...m.values()].sort((a,b)=>(a.d+a.id).localeCompare(b.d+b.id))};
+const local=()=>{try{return JSON.parse(localStorage.getItem('lbb-ev')||'[]')}catch(e){return[]}};
+const gh=p=>`https://api.github.com/repos/${D.sync.repo}/contents/${D.sync.path||'eventos.enc.json'}`;
+async function pull(){
+ if(!D.sync||!D.sync.token){syncState='local';return[]}
+ try{const r=await fetch(gh(),{headers:{Authorization:'Bearer '+D.sync.token,Accept:'application/vnd.github+json'},cache:'no-store'});
+  if(r.status===404){SH=null;syncState='ok';return[]}
+  const j=await r.json();SH=j.sha;syncState='ok';return await dec(JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,''))))))}
+ catch(e){syncState='erro';return[]}}
+async function push(tries=3){
+ localStorage.setItem('lbb-ev',JSON.stringify(EV));
+ if(!D.sync||!D.sync.token){syncState='local';badge();return}
+ const body=JSON.stringify({message:'painel: '+user+' '+new Date().toISOString(),content:btoa(unescape(encodeURIComponent(JSON.stringify(await enc(EV))))),sha:SH||undefined});
+ const r=await fetch(gh(),{method:'PUT',headers:{Authorization:'Bearer '+D.sync.token,Accept:'application/vnd.github+json'},body});
+ if(r.ok){SH=(await r.json()).content.sha;syncState='ok'}
+ else if((r.status===409||r.status===422)&&tries>0){EV=merge(EV,await pull());return push(tries-1)}
+ else syncState='erro';
+ badge()}
+async function load(){EV=merge(D.eventos||[],local(),await pull());applyStatus();badge()}
+async function add(e){e.id=e.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6));e.quem=e.quem||user;e.v=Date.now();EV=merge(EV,[e]);applyStatus();await push();rerender()}
+function applyStatus(){const last={};EV.filter(e=>e.t==='status').forEach(e=>last[e.casa]=e.val);casas.forEach(c=>{if(last[c.id])c.st=last[c.id]})}
+function badge(){let b=$('#sync');if(!b){b=document.createElement('span');b.id='sync';$('.who').prepend(b)}
+ b.textContent=syncState==='ok'?'● sincronizado':syncState==='erro'?'● erro ao sincronizar':'● só neste aparelho';b.className='sync '+syncState;
+ b.title=syncState==='local'?'Registros ficam neste aparelho até a sincronização ser ligada. Use “Anotar” para mandar ao Claude.':''}
+const evOf=id=>EV.filter(e=>String(e.casa)===String(id)&&e.t!=='status');
+
+/* ---------- situação de contato ---------- */
+function sit(c){const l=evOf(c.id);if(!l.length)return null;
+ const lc=[...l].reverse().find(e=>e.t==='contato'),lr=[...l].reverse().find(e=>e.t==='resposta'),pres=l.filter(e=>e.t==='presenca').length;
+ if(l.some(e=>e.t==='show'))return{k:'show',txt:'show marcado'};
+ if(lr&&(!lc||lr.d>=lc.d))return{k:'resp',txt:'respondeu '+fmt(lr.d)};
+ if(lc){const p=lc.prox||'';if(p&&p<=TODAY())return{k:'fu',txt:'follow-up '+(p===TODAY()?'hoje':'atrasado')};return{k:'wait',txt:'aguardando · '+days(lc.d,TODAY())+' dias'}}
+ if(pres)return{k:'pres',txt:'presença: '+pres};return null}
+
+/* ---------- mensagem pronta ---------- */
+const phone=c=>{const m=(c.contato||'').match(/\(?\b(\d{2})\)?\s*(9?\d{4})[-\s]?(\d{4})\b/);return m?'55'+m[1]+m[2]+m[3]:''};
+const mail=c=>{const m=[c.contato,c.site].join(' ').match(/[\w.+-]+@[\w-]+\.[\w.]+/);return m?m[0]:''};
+function msg(c){const me=NOME[user]||user;const b=(c.bandas||'').split(/\s*[|,;]\s*/).map(x=>x.replace(/\s*[—-].*$/,'').trim()).filter(x=>x&&!x.startsWith('@'))[0];
+ const g=c.sm?'Vi que a casa ainda não tem música ao vivo e acho que uma noite de blues combinaria muito com o espaço. Levamos nosso próprio som, só precisamos de uma tomada, e topamos fazer uma noite de teste.'
+  :b?`Acompanho a programação de vocês (vi o show de ${b}) e acho que o nosso som combina com o público da casa.`
+  :c.estilos?`Vi que a casa recebe ${c.estilos.split(/[,;]/)[0].trim()} e acho que o nosso som combina com o público de vocês.`:'Acho que o nosso som combina com a casa.';
+ return`Olá, pessoal do ${c.nome}! Aqui é ${me}, da Lorenzo Blues Band: blues e blues-rock do Rio, em quarteto com bateria, trio ou duo.\n\n${g}\n\nGostaríamos de propor uma data em 2027. Vídeos e repertório: https://lorenzobluesband.github.io\n\nPodemos conversar? Obrigado!`}
+function msgDlg(c){const t=msg(c),p=phone(c),m=mail(c);
+ dlg(`Mensagem pronta · ${esc(c.nome)}`,`<textarea id="mtx" rows="11">${esc(t)}</textarea>
+ <div class="acts">${p?`<a class="btn" id="mwa" target="_blank" rel="noopener" href="#">Abrir no WhatsApp</a>`:''}${m?`<a class="btn" id="mml" href="#">Abrir e-mail</a>`:''}<button class="btn ghost" id="mcp" type="button">Copiar (para DM)</button></div>
+ <p class="hint">Depois de enviar, marque abaixo para entrar no histórico.</p>
+ <div class="acts"><select id="mcn">${CANAIS.map(x=>`<option${x===(p?'WhatsApp':m?'E-mail':'Instagram DM')?' selected':''}>${x}</option>`).join('')}</select><button class="btn" id="msent" type="button">Enviei</button></div>`);
+ const T=()=>$('#mtx').value;
+ if(p)$('#mwa').onclick=e=>{e.currentTarget.href='https://wa.me/'+p+'?text='+encodeURIComponent(T())};
+ if(m)$('#mml').onclick=e=>{e.currentTarget.href='mailto:'+m+'?subject='+encodeURIComponent('Lorenzo Blues Band · proposta de show')+'&body='+encodeURIComponent(T())};
+ $('#mcp').onclick=()=>navigator.clipboard.writeText(T()).then(()=>$('#mcp').textContent='Copiado');
+ $('#msent').onclick=async()=>{const d=new Date(Date.now()+7*864e5).toISOString().slice(0,10);await add({t:'contato',casa:c.id,d:TODAY(),canal:$('#mcn').value,txt:T(),prox:d});closeDlg()}}
+
+/* ---------- registro (contato, resposta, presença, show, pós-show) ---------- */
+function regDlg(c,tipo){dlg(`Registrar · ${esc(c.nome)}`,`<label>Tipo<select id="rt">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}"${k===tipo?' selected':''}>${v}</option>`).join('')}</select></label>
+ <label>Data<input type="date" id="rd" value="${TODAY()}"></label>
+ <label>Canal<select id="rc"><option></option>${CANAIS.map(x=>`<option>${x}</option>`).join('')}</select></label>
+ <label>O que aconteceu<textarea id="rx" rows="4" placeholder="Ex.: pediram vídeo e repertório; chamar o Daniel na quinta"></textarea></label>
+ <label>Próximo follow-up<input type="date" id="rp"></label>
+ <div id="rshow" hidden><label>Data do show<input type="date" id="sd"></label><label>Cachê total (R$)<input id="sc" inputmode="numeric"></label><label>Formação<select id="sf"><option>Quarteto</option><option>Trio</option><option>Duo</option></select></label><label>Situação<select id="ss"><option>Confirmado</option><option>Negociando</option></select></label></div>
+ <div id="rpos" hidden><label>Público (aprox.)<input id="pp" inputmode="numeric"></label><label>Consumo / couvert<input id="pc"></label><label>Responsável na casa (nome e contato)<input id="pr"></label><label>Vale voltar?<select id="pv"><option>Sim</option><option>Talvez</option><option>Não</option></select></label></div>
+ <div class="acts"><button class="btn" id="rok" type="button">Salvar</button></div>`);
+ const tg=()=>{$('#rshow').hidden=$('#rt').value!=='show';$('#rpos').hidden=$('#rt').value!=='posshow'};$('#rt').onchange=tg;tg();
+ $('#rok').onclick=async()=>{const t=$('#rt').value,e={t,casa:c.id,d:$('#rd').value||TODAY(),canal:$('#rc').value,txt:$('#rx').value.trim(),prox:$('#rp').value};
+  if(t==='show')Object.assign(e,{data:$('#sd').value,cache:$('#sc').value,form:$('#sf').value,sit:$('#ss').value});
+  if(t==='posshow')Object.assign(e,{pub:$('#pp').value,cons:$('#pc').value,resp:$('#pr').value,volta:$('#pv').value});
+  await add(e);closeDlg()}}
+
+/* ---------- diálogo genérico ---------- */
+function dlg(t,h){let d=$('#xdlg');if(!d){d=document.createElement('dialog');d.id='xdlg';document.body.appendChild(d)}
+ d.innerHTML=`<div class="xh"><h3>${t}</h3><button class="btn ghost" type="button" id="xclose">Fechar</button></div><div class="xb">${h}</div>`;$('#xclose').onclick=closeDlg;d.showModal()}
+const closeDlg=()=>{const d=$('#xdlg');if(d&&d.open)d.close()};
+
+/* ---------- viagem ---------- */
+const RIO=[-22.9035,-43.2096];
+const km=(a,b)=>{const r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 6371*2*Math.asin(Math.sqrt(x))*1.3};
+const hrs=k=>{const h=k/65;return h<1?Math.round(h*60)+' min':h.toFixed(1).replace('.',',')+' h'};
+function trip(c){if(!c.lat)return;const near=casas.filter(x=>x.lat&&x.id!==c.id&&km([c.lat,c.lon],[x.lat,x.lon])<=70).sort((a,b)=>km([c.lat,c.lon],[a.lat,a.lon])-km([c.lat,c.lon],[b.lat,b.lon]));
+ const fs=(D.festivais||[]).filter(f=>f.lat&&km([c.lat,c.lon],[f.lat,f.lon])<=90);const dr=km(RIO,[c.lat,c.lon]);
+ $('#side').innerHTML=`<h3>Viagem · ${esc(c.bairro||c.nome)}</h3><p class="meta">Do Centro do Rio: ~${Math.round(dr)} km · ~${hrs(dr)} de estrada (estimativa)</p>
+ <p>${near.length} casas até ~70 km. Dá para juntar 2 ou 3 datas num fim de semana e dividir o transporte.</p>
+ <ol class="trip">${[c,...near].map(x=>`<li><a href="#" data-go="${x.id}">${esc(x.nome)}</a> <span class="meta">${esc(x.bairro)} · P${esc(x.prio)}${x.b==='Sim'?' · bateria':''}${x.sm?' · sem música ainda':''}${x===c?'':' · '+Math.round(km([c.lat,c.lon],[x.lat,x.lon]))+' km'}</span></li>`).join('')}</ol>
+ ${fs.length?`<h4>Festivais perto</h4><ul>${fs.map(f=>`<li>${esc(f.Nome)} <span class="meta">${esc(f['Janela 2027 (estimada?)']||f['Última edição']||'')}</span></li>`).join('')}</ul>`:''}`;
+ if(map)map.fitBounds([[c.lat,c.lon],...near.map(x=>[x.lat,x.lon])],{padding:[30,30],maxZoom:13})}
+
+/* ---------- ficha: histórico + ações ---------- */
+const _ficha=ficha;
+ficha=function(c){const l=evOf(c.id).slice().reverse(),s=sit(c);
+ return _ficha(c)+`<div class="xbox"><div class="acts"><button class="btn" data-msg="${c.id}" type="button">Mensagem pronta</button><button class="btn ghost" data-reg="${c.id}" type="button">Registrar</button><button class="btn ghost" data-trip="${c.id}" type="button">Montar viagem</button></div>
+ ${s?`<p class="sit ${s.k}">${esc(s.txt)}</p>`:''}<h4>Histórico</h4>${l.length?`<ol class="tl">${l.map(e=>`<li><b>${fmt(e.d)}</b> · ${esc(TIPOS[e.t]||e.t)}${e.canal?' · '+esc(e.canal):''} · ${esc(NOME[e.quem]||e.quem||'')}${e.txt?`<div>${esc(e.txt).slice(0,400).replace(/\n/g,'<br>')}</div>`:''}${e.t==='show'?`<div>Show ${fmt(e.data)} · ${esc(e.form||'')} · R$ ${esc(e.cache||'?')} · ${esc(e.sit||'')}</div>`:''}${e.t==='posshow'?`<div>Público ${esc(e.pub||'?')} · ${esc(e.cons||'')} · ${esc(e.resp||'')} · voltar: ${esc(e.volta||'')}</div>`:''}${e.prox?`<div class="meta">próximo follow-up: ${fmt(e.prox)}</div>`:''}</li>`).join('')}</ol>`:'<p class="meta">Nenhum registro ainda.</p>'}</div>`};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-msg],[data-reg],[data-trip],[data-go]');if(!t)return;
+ const id=t.dataset.msg||t.dataset.reg||t.dataset.trip||t.dataset.go,c=casas.find(x=>String(x.id)===String(id));if(!c)return;e.preventDefault();
+ if(t.dataset.msg)msgDlg(c);else if(t.dataset.reg)regDlg(c);else if(t.dataset.trip)trip(c);else{show('mapa');$('#side').innerHTML=ficha(c);if(map&&c.lat)map.setView([c.lat,c.lon],14)}});
+document.addEventListener('change',e=>{if(!e.target.classList.contains('st'))return;add({t:'status',casa:e.target.dataset.id,d:TODAY(),val:e.target.value})});
+
+/* ---------- abas novas ---------- */
+const nav=document.querySelector('nav');
+[['hoje','Hoje'],['agenda','Agenda'],['numeros','Números']].forEach(([v,t],i)=>{const b=document.createElement('button');b.setAttribute('role','tab');b.dataset.v=v;b.textContent=t;i===0?nav.prepend(b):nav.appendChild(b);
+ const s=document.createElement('section');s.className='view';s.id='v-'+v;$('main.wrap').appendChild(s)});
+const _render=render;
+render=function(){_render();const v=$('.view.on').id.slice(2);if(v==='hoje')drawHoje();if(v==='agenda')drawAgenda();if(v==='numeros')drawNum();if(v==='casas')deco()};
+function rerender(){render();const h=$('#side h3');const c=h&&casas.find(x=>x.nome===h.textContent);if(c&&$('.view.on').id==='v-mapa')$('#side').innerHTML=ficha(c)}
+function deco(){$$('#list article').forEach(a=>{const h=a.querySelector('h4[data-id]');if(!h||a.querySelector('.sit'))return;const c=casas.find(x=>String(x.id)===h.dataset.id),s=c&&sit(c);
+ const tags=a.querySelector('.tags');if(s&&tags)tags.insertAdjacentHTML('afterbegin',`<span class="sit ${s.k}">${esc(s.txt)}</span>`);
+ a.insertAdjacentHTML('beforeend',`<div class="acts"><button class="btn sm" data-msg="${c.id}" type="button">Mensagem</button><button class="btn ghost sm" data-reg="${c.id}" type="button">Registrar</button></div>`)})}
+const row=(c,extra)=>`<li><a href="#" data-go="${c.id}">${esc(c.nome)}</a> <span class="meta">${esc(c.bairro)}${extra?' · '+extra:''}</span> <button class="btn ghost sm" data-msg="${c.id}" type="button">Mensagem</button> <button class="btn ghost sm" data-reg="${c.id}" type="button">Registrar</button></li>`;
+function drawHoje(){const S=casas.map(c=>({c,s:sit(c)}));const g=k=>S.filter(x=>x.s&&x.s.k===k);
+ const prox=EV.filter(e=>e.t==='show'&&e.data>=TODAY()).sort((a,b)=>a.data.localeCompare(b.data)).slice(0,5);
+ const pres=g('pres').map(x=>x.c);const novos=casas.filter(c=>!sit(c)&&c.prio==='1'&&c.st==='A fazer'&&(phone(c)||mail(c))).slice(0,8);
+ $('#v-hoje').innerHTML=`<div class="cols">
+ <div><h3>Follow-up para hoje</h3>${g('fu').length?`<ul class="tl">${g('fu').map(x=>row(x.c,x.s.txt)).join('')}</ul>`:'<p class="meta">Nada pendente.</p>'}</div>
+ <div><h3>Responderam</h3>${g('resp').length?`<ul class="tl">${g('resp').map(x=>row(x.c,x.s.txt)).join('')}</ul>`:'<p class="meta">Nenhuma resposta registrada.</p>'}</div>
+ <div><h3>Aguardando resposta</h3>${g('wait').length?`<ul class="tl">${g('wait').map(x=>row(x.c,x.s.txt)).join('')}</ul>`:'<p class="meta">Nenhum contato em aberto.</p>'}</div>
+ <div><h3>Já com presença, prontas para o contato</h3>${pres.length?`<ul class="tl">${pres.map(c=>row(c,sit(c).txt)).join('')}</ul>`:'<p class="meta">Nenhuma ainda.</p>'}</div>
+ <div><h3>Sugestão: próximas a contatar</h3><p class="meta">Prioridade 1, sem registro e com WhatsApp ou e-mail.</p><ul class="tl">${novos.map(c=>row(c,phone(c)?'WhatsApp':'e-mail')).join('')}</ul></div>
+ <div><h3>Próximos shows</h3>${prox.length?`<ul class="tl">${prox.map(e=>{const c=casas.find(x=>String(x.id)===String(e.casa));return`<li><b>${fmt(e.data)}</b> · ${esc(c?c.nome:'')} · ${esc(e.form||'')} · ${esc(e.sit||'')}</li>`}).join('')}</ul>`:'<p class="meta">Nenhum show registrado.</p>'}</div></div>`}
+const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'],MESF=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function mesOf(t){t=(t||'').toLowerCase();for(let i=0;i<12;i++)if(new RegExp('\\b('+MESF[i]+'|'+MES[i]+')\\b').test(t))return i;const m=t.match(/\b\d{1,2}\/(\d{1,2})\b/);return m&&+m[1]>=1&&+m[1]<=12?+m[1]-1:-1}
+function drawAgenda(){const shows=EV.filter(e=>e.t==='show').sort((a,b)=>(a.data||'').localeCompare(b.data||''));const ind=EV.filter(e=>e.t==='indisp'&&e.data>=TODAY()).sort((a,b)=>a.data.localeCompare(b.data));
+ const pr=Array.from({length:12},()=>[]);(D.festivais||[]).forEach(f=>{const m=mesOf(f['Janela 2027 (estimada?)'])>=0?mesOf(f['Janela 2027 (estimada?)']):mesOf(f['Última edição']);if(m>=0)pr[m].push(['Festival',f.Nome,f['Cidade/UF'],f.Prioridade])});
+ (D.editais||[]).forEach(x=>{const v=Object.values(x).join(' ');const m=mesOf(v);if(m>=0)pr[m].push(['Edital',x[Object.keys(x)[0]],'',''])});
+ $('#v-agenda').innerHTML=`<div class="cols"><div><h3>Shows</h3>${shows.length?`<ul class="tl">${shows.map(e=>{const c=casas.find(x=>String(x.id)===String(e.casa));return`<li><b>${fmt(e.data)}</b> · ${esc(c?c.nome:'')} · ${esc(e.form||'')} · R$ ${esc(e.cache||'?')} · ${esc(e.sit||'')}</li>`}).join('')}</ul>`:'<p class="meta">Marque shows pelo botão “Registrar” na ficha da casa (tipo: Show marcado).</p>'}</div>
+ <div><h3>Quem não pode</h3><div class="acts"><input type="date" id="idt"><select id="iq">${Object.keys(NOME).map(u=>`<option value="${u}"${u===user?' selected':''}>${NOME[u]}</option>`).join('')}</select><input id="inote" placeholder="motivo (opcional)"><button class="btn" id="iok" type="button">Adicionar</button></div>
+ ${ind.length?`<ul class="tl">${ind.map(e=>`<li><b>${fmt(e.data)}</b> · ${esc(NOME[e.quem]||e.quem)}${e.txt?' · '+esc(e.txt):''}${shows.some(s=>s.data===e.data)?' <span class="sit fu">conflita com show</span>':''}</li>`).join('')}</ul>`:'<p class="meta">Ninguém marcou indisponibilidade.</p>'}</div>
+ <div class="wide"><h3>Prazos e janelas de 2027</h3><p class="meta">Mês estimado pela janela 2027 ou pela última edição. Confirme sempre na fonte.</p>
+ <div class="months">${pr.map((l,i)=>l.length?`<div><h4>${MESF[i]}</h4><ul>${l.map(x=>`<li><span class="tag">${x[0]}</span> ${esc(x[1]||'')}${x[2]?` <span class="meta">${esc(x[2])}</span>`:''}</li>`).join('')}</ul></div>`:'').join('')}</div></div></div>`;
+ $('#iok').onclick=()=>{if(!$('#idt').value)return;add({t:'indisp',casa:'-',d:TODAY(),data:$('#idt').value,quem:$('#iq').value,txt:$('#inote').value})}}
+function drawNum(){const reg=c=>c.r;const C=casas.filter(c=>evOf(c.id).some(e=>e.t==='contato')),R=casas.filter(c=>evOf(c.id).some(e=>e.t==='resposta')),SH=EV.filter(e=>e.t==='show');
+ const cash=SH.map(e=>+String(e.cache||'').replace(/\D/g,'')).filter(Boolean);const by={};
+ casas.forEach(c=>{const k=reg(c);by[k]=by[k]||[0,0,0,0];by[k][0]++;if(C.includes(c))by[k][1]++;if(R.includes(c))by[k][2]++;if(evOf(c.id).some(e=>e.t==='show'))by[k][3]++});
+ const ch={};EV.filter(e=>e.t==='contato').forEach(e=>{ch[e.canal||'?']=ch[e.canal||'?']||[0,0];ch[e.canal||'?'][0]++;if(EV.some(r=>r.t==='resposta'&&String(r.casa)===String(e.casa)&&r.d>=e.d))ch[e.canal||'?'][1]++});
+ const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–';
+ $('#v-numeros').innerHTML=`<div class="kpis">${[[C.length,'casas contatadas'],[R.length,'responderam ('+pc(R.length,C.length)+')'],[SH.length,'shows marcados'],[cash.length?'R$ '+Math.round(cash.reduce((a,b)=>a+b,0)/cash.length):'–','cachê médio'],[EV.filter(e=>e.t==='presenca').length,'ações de presença']].map(([n,l])=>`<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+ <h3>Por região</h3><div class="scroll"><table class="stack"><tr><th>Região</th><th>Casas</th><th>Contatadas</th><th>Responderam</th><th>Shows</th></tr>${Object.entries(by).sort((a,b)=>b[1][0]-a[1][0]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v[0]}</td><td>${v[1]}</td><td>${v[2]} (${pc(v[2],v[1])})</td><td>${v[3]}</td></tr>`).join('')}</table></div>
+ <h3>Por canal</h3>${Object.keys(ch).length?`<div class="scroll"><table class="stack"><tr><th>Canal</th><th>Contatos</th><th>Com resposta</th></tr>${Object.entries(ch).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v[0]}</td><td>${v[1]} (${pc(v[1],v[0])})</td></tr>`).join('')}</table></div>`:'<p class="meta">Ainda sem contatos registrados.</p>'}`}
+
+/* ---------- material da banda ---------- */
+function material(){if($('#mat'))return;const d=document.createElement('div');d.id='mat';d.className='mat';
+ d.innerHTML='<span>Material:</span><a href="https://lorenzobluesband.github.io" target="_blank" rel="noopener">Site</a><a href="https://lorenzobluesband.github.io/#videos" target="_blank" rel="noopener">Vídeos</a><a href="https://www.instagram.com/blueslorenzo/" target="_blank" rel="noopener">Instagram</a><button type="button" class="lnk" id="cpsite">Copiar link do site</button>';
+ nav.insertAdjacentElement('beforebegin',d);$('#cpsite').onclick=()=>navigator.clipboard.writeText('https://lorenzobluesband.github.io').then(()=>$('#cpsite').textContent='Copiado')}
+
+/* ---------- liga tudo após o login ---------- */
+const _start=start;
+start=function(){_start();material();badge();load().then(()=>{kpis();rerender()});setInterval(async()=>{if(D.sync&&D.sync.token&&!document.hidden){EV=merge(EV,await pull());applyStatus();badge()}},120000)};
+const h=location.hash.slice(1);if(['hoje','agenda','numeros'].includes(h))setTimeout(()=>{if($('#app').style.display==='block')show(h)},800);
+})();

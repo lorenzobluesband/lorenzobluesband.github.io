@@ -97,6 +97,18 @@ dialog textarea{width:100%;min-height:120px;margin:8px 0}
 .c.sm{border-style:dashed}
 .tag-sm{display:inline-block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border:1px dashed #E08A72;color:#E08A72;border-radius:4px;margin:4px 0}
 .zoomto{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.zoomto button{min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--soft);cursor:pointer;font-size:14px}.zoomto button:hover{border-color:var(--accent-2);color:var(--text)}
+.sync{font-size:12px;margin-right:10px;color:var(--muted)}.sync.ok{color:#7fb77e}.sync.erro{color:#e0a072}
+.sit{display:inline-block;font-size:12px;padding:3px 8px;border-radius:4px;background:var(--line);color:var(--soft);margin:2px 4px 2px 0}.sit.fu{background:#B8432B;color:#fff}.sit.resp{background:#2f5a3a;color:#fff}.sit.show{background:#E08A72;color:#0B0A0A}.sit.pres{border:1px dashed var(--accent-2);background:none}
+.xbox{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.acts input,.acts select{min-height:40px}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.tl{list-style:none;padding:0;margin:6px 0}.tl li{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.tl li div{color:var(--soft);margin-top:3px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}.cols>div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}.cols .wide{grid-column:1/-1}
+.months{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.months h4{text-transform:capitalize;color:var(--accent-2)}.months ul{padding-left:16px}
+.kpis{display:flex;flex-wrap:wrap;gap:22px;margin:8px 0 18px}.kpis div{display:flex;flex-direction:column}.kpis b{font:28px Anton,sans-serif;color:var(--text)}.kpis span{color:var(--muted);font-size:13px}
+.mat{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;color:var(--muted);margin:6px 0}.mat a,.mat .lnk{color:var(--accent-2);background:none;border:0;cursor:pointer;font-size:13px;padding:0}
+#xdlg{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;width:min(560px,94vw);padding:0}#xdlg::backdrop{background:#000a}
+#xdlg .xh{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}#xdlg .xb{padding:14px 16px}#xdlg label{display:block;margin:8px 0;font-size:14px;color:var(--soft)}#xdlg input,#xdlg select,#xdlg textarea{width:100%;margin-top:4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
+.hint{font-size:13px;color:var(--muted)}.trip{padding-left:18px}.trip li{margin:6px 0}
 .fest{width:16px;height:16px;background:#F3EDE4;border:2px solid #B8432B;transform:rotate(45deg)}
 .leaflet-container{font:14px Inter,sans-serif;background:#0f1418}
 .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.5)}
@@ -159,7 +171,6 @@ dialog textarea{width:100%;min-height:120px;margin:8px 0}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STATUS=['A fazer','Enviado','Respondeu','Negociando','Fechado','Não agora','Sem resposta'];
@@ -320,7 +331,7 @@ $('#dn').addEventListener('input',upd);
 $('#dclose').addEventListener('click',()=>$('#dlg').close());
 $('#dcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#dout').value);$('#dmsg').textContent='Copiado. Cole no chat com o Claude.'}catch(err){$('#dout').select();$('#dmsg').textContent='Selecionei o texto: copie manualmente.'}});
 resume().then(d=>{if(d){D=d;start()}});
-}
 </script>
+<script src="extra.js"></script>
 </body>
 </html>
