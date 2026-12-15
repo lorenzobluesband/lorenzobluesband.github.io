@@ -96,6 +96,7 @@ dialog textarea{width:100%;min-height:120px;margin:8px 0}
 .ms .clr{background:none;border:0;color:var(--accent-2);padding:8px;cursor:pointer;font-size:14px}
 .c.sm{border-style:dashed}
 .tag-sm{display:inline-block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border:1px dashed #E08A72;color:#E08A72;border-radius:4px;margin:4px 0}
+.zoomto{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.zoomto button{min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--soft);cursor:pointer;font-size:14px}.zoomto button:hover{border-color:var(--accent-2);color:var(--text)}
 .fest{width:16px;height:16px;background:#F3EDE4;border:2px solid #B8432B;transform:rotate(45deg)}
 .leaflet-container{font:14px Inter,sans-serif;background:#0f1418}
 .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.5)}
@@ -136,6 +137,7 @@ dialog textarea{width:100%;min-height:120px;margin:8px 0}
 <section class="view on" id="v-mapa">
 <div class="filters" data-f="casas"></div>
 <p class="count" id="cm"></p>
+<div class="zoomto"><button data-z="all">Tudo</button><button data-z="-22.92,-43.3,10">Rio</button><button data-z="-22.88,-43.05,12">Niterói</button><button data-z="-22.42,-43.1,11">Serra</button><button data-z="-21.4,-43.9,9">Barbacena e região</button><button data-z="-23.1,-44.85,10">Paraty e Cunha</button><button data-z="-18,-47,5">Brasil</button></div>
 <div class="mapwrap"><div id="map" role="img" aria-label="Mapa das casas"></div>
 <aside class="side" id="side"><h3>Escolha uma casa</h3><p class="meta">Toque num ponto para ver contato, Instagram, estilo e como agendar.</p></aside></div>
 <div class="legend"><span><i class="dot" style="background:#B8432B"></i>Prioridade 1</span><span><i class="dot" style="background:#E08A72"></i>Prioridade 2</span><span><i class="dot" style="background:#6f675e"></i>Prioridade 3</span><span><i class="dot" style="border:3px solid #F3EDE4"></i>Contorno claro: recebe banda com bateria</span><span><i class="dot" style="border:2px dashed #E08A72;background:transparent"></i>Vazado: ainda sem música ao vivo</span><span><i class="dot" style="background:#F3EDE4;border:2px solid #B8432B;transform:rotate(45deg);border-radius:0"></i>Festival / evento</span></div>
@@ -255,11 +257,13 @@ function drawMap(list){
  layer.clearLayers();const pts=[];const lay=st.casas.lay;const showC=!lay||!lay.size||lay.has('Casas'),showF=!lay||!lay.size||lay.has('Festivais e eventos');
  if(showC)list.forEach(c=>{if(!c.lat)return;pts.push([c.lat,c.lon]);
   L.circleMarker([c.lat,c.lon],c.sm?{radius:8,fillColor:pcol(c.prio),fillOpacity:.15,color:'#E08A72',weight:2,dashArray:'3 3'}:{radius:c.prio==='1'?9:7,fillColor:pcol(c.prio),fillOpacity:.95,color:c.b==='Sim'?'#F3EDE4':'#0B0A0A',weight:c.b==='Sim'?3:1}).bindTooltip(c.nome).on('click',()=>{$('#side').innerHTML=ficha(c)}).addTo(layer)});
- let nf=0;if(showF)fFestMap().forEach(f=>{if(!f.lat)return;nf++;
+ let nf=0;const fpts=[];if(showF)fFestMap().forEach(f=>{if(!f.lat)return;nf++;fpts.push([f.lat,f.lon]);
   L.marker([f.lat,f.lon],{icon:L.divIcon({className:'',html:'<div class="fest"></div>',iconSize:[16,16]})}).bindTooltip(f.Nome).on('click',()=>{$('#side').innerHTML=fichaF(f)}).addTo(layer)});
  $('#cm').textContent=`${showC?pts.length+' casas':''}${showC&&showF?' e ':''}${showF?nf+' festivais/eventos':''} no mapa`;
- if(pts.length)map.fitBounds(pts,{padding:[24,24],maxZoom:14});
+ lastPts=pts.length?pts:fpts;map.invalidateSize();if(lastPts.length)map.fitBounds(lastPts,{padding:[24,24],maxZoom:14});
 }
+let lastPts=[];
+document.addEventListener('click',e=>{const b=e.target.closest('.zoomto button');if(!b||!map)return;map.invalidateSize();const z=b.dataset.z;if(z==='all'){if(lastPts.length)map.fitBounds(lastPts,{padding:[24,24]});return}const[a,o,k]=z.split(',').map(Number);map.setView([a,o],k)});
 function drawList(list){
  $('#cc').textContent=`${list.length} casas`;const o={'1':0,'2':1,'3':2};
  $('#list').innerHTML=list.slice().sort((a,b)=>(o[a.prio]??3)-(o[b.prio]??3)||a.nome.localeCompare(b.nome)).map(c=>`<article class="c${c.sm?' sm':''}"><h4 data-id="${c.id}" title="Ver no mapa">${esc(c.nome)}</h4>
@@ -293,7 +297,7 @@ function syncFilters(g){$$(`.filters[data-f="${g}"]`).forEach(el=>{el.querySelec
   const sm=d.querySelector('summary');if(k==='lay'&&!s.size){sm.textContent='No mapa: casas e festivais';sm.classList.remove('on');return}
   sm.textContent=LAB[k]+': '+(s.size?(s.size===1?[...s][0]:s.size+' escolhidos'):'todos');sm.classList.toggle('on',!!s.size)})})}
 function show(v){$$('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));$$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
- if(v==='mapa'||v==='casas')syncFilters('casas');render();if(v==='mapa')setTimeout(()=>map&&map.invalidateSize(),60)}
+ if(v==='mapa'||v==='casas')syncFilters('casas');render();if(v==='mapa')setTimeout(()=>{if(!map)return;map.invalidateSize();if(lastPts.length)map.fitBounds(lastPts,{padding:[24,24],maxZoom:14})},60)}
 function kpis(){const n=(f)=>casas.filter(f).length;
  $('#kpis').innerHTML=[[n(c=>c.prio==='1'),'casas prioridade 1'],[n(c=>c.b==='Sim'),'recebem banda com bateria'],[casas.length,'casas mapeadas'],[n(c=>hasPhone(c)||hasMail(c)),'com WhatsApp ou e-mail'],[n(c=>c.checado_ig==='sim')+'/'+casas.length,'checadas no Instagram'],[D.festivais.length,'festivais e eventos']].map(([a,t])=>`<div><b>${esc(a)}</b>${t}</div>`).join('')}
 function start(){$('#login').style.display='none';$('#app').style.display='block';$('#who').textContent='Olá, '+user.charAt(0).toUpperCase()+user.slice(1);
