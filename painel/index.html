@@ -210,7 +210,7 @@ function prep(){
  const ufOf=t=>{t=t||'';const m=t.match(/\b(RJ|MG|SP|ES|RS|PR|SC|GO|DF|PE|BA|CE)\b/);if(m)return UFN[m[1]];
   if(/barbacena|juiz de fora|tiradentes|são joão del|ibitipoca|carrancas|lafaiete|santos dumont|matias barbosa|ouro preto/i.test(t))return UFN.MG;
   if(/cunha|guaratinguet|lorena|campos do jord/i.test(t))return UFN.SP;return UFN.RJ};
- const cityOf=t=>(t||'').split(/ [–-] |\(|;|,/)[0].replace(/\/[A-Z]{2}$/,'').trim();
+ const cityOf=t=>(t||'').split(/ [–-] |\(|;|,/)[0].replace(/\/[A-Z]{2}\b.*$/,'').trim();
  casas.forEach(c=>{c.uf=ufOf(c.r+' '+c.bairro)});
  D.festivais.forEach(f=>{f._uf=ufOf(f['Cidade/UF']);f._city=cityOf(f['Cidade/UF']);f._sty=styles([f.Estilo,f.Nome].join(' '))});
 }
