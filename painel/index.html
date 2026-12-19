@@ -264,7 +264,10 @@ function ficha(c){
 function drawMap(list){
  if(!window.L){$('#map').textContent='O mapa não carregou. A aba Casas continua funcionando.';return}
  if(!map){map=L.map('map').setView([-22.92,-43.25],10);
-  const t=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-dark',attribution:'© OpenStreetMap'}).addTo(map);
+  const E='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+  const t=L.tileLayer(E+'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Esri, HERE, Garmin, © OpenStreetMap'}).addTo(map);
+  L.tileLayer(E+'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,pane:(map.createPane('rotulos').style.zIndex=350,'rotulos')}).addTo(map);
+  t.on('tileerror',()=>{if(map._osm)return;map._osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-dark',attribution:'© OpenStreetMap'}).addTo(map)});
   let fell=false;t.on('tileerror',()=>{if(fell)return;fell=true;fetch('costa.json').then(r=>r.json()).then(g=>{L.geoJSON(g,{style:{color:'#3a332d',weight:1,fillColor:'#1b1714',fillOpacity:1},interactive:false}).addTo(map).bringToBack()}).catch(()=>{})});
   layer=L.layerGroup().addTo(map);}
  layer.clearLayers();const pts=[];const lay=st.casas.lay;const showC=!lay||!lay.size||lay.has('Casas'),showF=!lay||!lay.size||lay.has('Festivais e eventos');
