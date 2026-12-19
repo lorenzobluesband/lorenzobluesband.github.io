@@ -38,6 +38,7 @@ function applyStatus(){const last={};EV.filter(e=>e.t==='status').forEach(e=>las
 function badge(){let b=$('#sync');if(!b){b=document.createElement('span');b.id='sync';$('.who').prepend(b)}
  b.textContent=syncState==='ok'?'● sincronizado':syncState==='erro'?'● erro ao sincronizar':'● só neste aparelho';b.className='sync '+syncState;
  b.title=syncState==='local'?'Registros ficam neste aparelho até a sincronização ser ligada. Use “Anotar” para mandar ao Claude.':''}
+const anotOf=id=>evOf(id).filter(e=>e.t==='anot').sort((a,b)=>(a.v||0)-(b.v||0)).pop();
 const evOf=id=>EV.filter(e=>String(e.casa)===String(id)&&e.t!=='status');
 
 /* ---------- situação de contato ---------- */
@@ -82,6 +83,12 @@ function regDlg(c,tipo){dlg(`Registrar · ${esc(c.nome)}`,`<label>Tipo<select id
   if(t==='posshow')Object.assign(e,{pub:$('#pp').value,cons:$('#pc').value,resp:$('#pr').value,volta:$('#pv').value});
   await add(e);closeDlg()}}
 
+/* ---------- anotações fixas do contato (a mais recente vale) ---------- */
+function anotDlg(c){const an=anotOf(c.id);
+ dlg(`Anotações · ${esc(c.nome)}`,`<label>Quem é o contato, o que a casa quer, combinados, ideias<textarea id="ax" rows="10">${esc(an?an.txt:'')}</textarea></label>
+ <div class="acts"><button class="btn" id="aok" type="button">Salvar</button></div>`);
+ $('#aok').onclick=async()=>{await add({t:'anot',casa:c.id,d:TODAY(),txt:$('#ax').value.trim()});closeDlg()}}
+
 /* ---------- diálogo genérico ---------- */
 function dlg(t,h){let d=$('#xdlg');if(!d){d=document.createElement('dialog');d.id='xdlg';document.body.appendChild(d)}
  d.innerHTML=`<div class="xh"><h3>${t}</h3><button class="btn ghost" type="button" id="xclose">Fechar</button></div><div class="xb">${h}</div>`;$('#xclose').onclick=closeDlg;d.showModal()}
@@ -101,20 +108,21 @@ function trip(c){if(!c.lat)return;const near=casas.filter(x=>x.lat&&x.id!==c.id&
 
 /* ---------- ficha: histórico + ações ---------- */
 const _ficha=ficha;
-ficha=function(c){const l=evOf(c.id).slice().reverse(),s=sit(c);
- return _ficha(c)+`<div class="xbox"><div class="acts"><button class="btn" data-msg="${c.id}" type="button">Mensagem pronta</button><button class="btn ghost" data-reg="${c.id}" type="button">Registrar</button><button class="btn ghost" data-trip="${c.id}" type="button">Montar viagem</button></div>
- ${s?`<p class="sit ${s.k}">${esc(s.txt)}</p>`:''}<h4>Histórico</h4>${l.length?`<ol class="tl">${l.map(e=>`<li><b>${fmt(e.d)}</b> · ${esc(TIPOS[e.t]||e.t)}${e.canal?' · '+esc(e.canal):''} · ${esc(NOME[e.quem]||e.quem||'')}${e.txt?`<div>${esc(e.txt).slice(0,400).replace(/\n/g,'<br>')}</div>`:''}${e.t==='show'?`<div>Show ${fmt(e.data)} · ${esc(e.form||'')} · R$ ${esc(e.cache||'?')} · ${esc(e.sit||'')}</div>`:''}${e.t==='posshow'?`<div>Público ${esc(e.pub||'?')} · ${esc(e.cons||'')} · ${esc(e.resp||'')} · voltar: ${esc(e.volta||'')}</div>`:''}${e.prox?`<div class="meta">próximo follow-up: ${fmt(e.prox)}</div>`:''}</li>`).join('')}</ol>`:'<p class="meta">Nenhum registro ainda.</p>'}</div>`};
-document.addEventListener('click',e=>{const t=e.target.closest('[data-msg],[data-reg],[data-trip],[data-go]');if(!t)return;
- const id=t.dataset.msg||t.dataset.reg||t.dataset.trip||t.dataset.go,c=casas.find(x=>String(x.id)===String(id));if(!c)return;e.preventDefault();
- if(t.dataset.msg)msgDlg(c);else if(t.dataset.reg)regDlg(c);else if(t.dataset.trip)trip(c);else{show('mapa');$('#side').innerHTML=ficha(c);if(map&&c.lat)map.setView([c.lat,c.lon],14)}});
+ficha=function(c){const all=evOf(c.id),an=anotOf(c.id),l=all.filter(e=>e.t!=='anot').slice().reverse(),s=sit(c);
+ return _ficha(c)+`<div class="xbox"><div class="acts"><button class="btn" data-msg="${c.id}" type="button">Mensagem pronta</button><button class="btn ghost" data-reg="${c.id}" type="button">Registrar</button><button class="btn ghost" data-trip="${c.id}" type="button">Montar viagem</button><button class="btn ghost" data-anot="${c.id}" type="button">Anotações</button></div>
+ ${an?`<div class="anot"><h4>Anotações do contato</h4><div>${esc(an.txt).replace(/\n/g,'<br>')}</div><p class="meta">atualizado ${fmt(an.d)} · ${esc(NOME[an.quem]||an.quem||'')}</p></div>`:''}
+ ${s?`<p class="sit ${s.k}">${esc(s.txt)}</p>`:''}<h4>Histórico</h4>${l.length?`<ol class="tl">${l.map(e=>`<li><b>${fmt(e.d)}</b> · ${esc(TIPOS[e.t]||e.t)}${e.canal?' · '+esc(e.canal):''} · ${esc(NOME[e.quem]||e.quem||'')}${e.txt?`<div>${esc(e.txt).slice(0,1200).replace(/\n/g,'<br>')}</div>`:''}${e.t==='show'?`<div>Show ${fmt(e.data)} · ${esc(e.form||'')} · R$ ${esc(e.cache||'?')} · ${esc(e.sit||'')}</div>`:''}${e.t==='posshow'?`<div>Público ${esc(e.pub||'?')} · ${esc(e.cons||'')} · ${esc(e.resp||'')} · voltar: ${esc(e.volta||'')}</div>`:''}${e.prox?`<div class="meta">próximo follow-up: ${fmt(e.prox)}</div>`:''}</li>`).join('')}</ol>`:'<p class="meta">Nenhum registro ainda.</p>'}</div>`};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-msg],[data-reg],[data-trip],[data-go],[data-anot]');if(!t)return;
+ const id=t.dataset.msg||t.dataset.reg||t.dataset.trip||t.dataset.go||t.dataset.anot,c=casas.find(x=>String(x.id)===String(id));if(!c)return;e.preventDefault();
+ if(t.dataset.anot)anotDlg(c);else if(t.dataset.msg)msgDlg(c);else if(t.dataset.reg)regDlg(c);else if(t.dataset.trip)trip(c);else{show('mapa');$('#side').innerHTML=ficha(c);if(map&&c.lat)map.setView([c.lat,c.lon],14)}});
 document.addEventListener('change',e=>{if(!e.target.classList.contains('st'))return;add({t:'status',casa:e.target.dataset.id,d:TODAY(),val:e.target.value})});
 
 /* ---------- abas novas ---------- */
 const nav=document.querySelector('nav');
-[['hoje','Hoje'],['agenda','Agenda'],['numeros','Números']].forEach(([v,t],i)=>{const b=document.createElement('button');b.setAttribute('role','tab');b.dataset.v=v;b.textContent=t;i===0?nav.prepend(b):nav.appendChild(b);
+[['hoje','Hoje'],['contatos','Contatos'],['agenda','Agenda'],['numeros','Números']].forEach(([v,t],i)=>{const b=document.createElement('button');b.setAttribute('role','tab');b.dataset.v=v;b.textContent=t;i===0?nav.prepend(b):i===1?nav.children[0].after(b):nav.appendChild(b);
  const s=document.createElement('section');s.className='view';s.id='v-'+v;$('main.wrap').appendChild(s)});
 const _render=render;
-render=function(){_render();const v=$('.view.on').id.slice(2);if(v==='hoje')drawHoje();if(v==='agenda')drawAgenda();if(v==='numeros')drawNum();if(v==='casas')deco()};
+render=function(){_render();const v=$('.view.on').id.slice(2);if(v==='hoje')drawHoje();if(v==='contatos')drawContatos();if(v==='agenda')drawAgenda();if(v==='numeros')drawNum();if(v==='casas')deco()};
 function rerender(){render();const h=$('#side h3');const c=h&&casas.find(x=>x.nome===h.textContent);if(c&&$('.view.on').id==='v-mapa')$('#side').innerHTML=ficha(c)}
 function deco(){$$('#list article').forEach(a=>{const h=a.querySelector('h4[data-id]');if(!h||a.querySelector('.sit'))return;const c=casas.find(x=>String(x.id)===h.dataset.id),s=c&&sit(c);
  const tags=a.querySelector('.tags');if(s&&tags)tags.insertAdjacentHTML('afterbegin',`<span class="sit ${s.k}">${esc(s.txt)}</span>`);
@@ -130,6 +138,31 @@ function drawHoje(){const S=casas.map(c=>({c,s:sit(c)}));const g=k=>S.filter(x=>
  <div><h3>Já com presença, prontas para o contato</h3>${pres.length?`<ul class="tl">${pres.map(c=>row(c,sit(c).txt)).join('')}</ul>`:'<p class="meta">Nenhuma ainda.</p>'}</div>
  <div><h3>Sugestão: próximas a contatar</h3><p class="meta">Prioridade 1, sem registro e com WhatsApp ou e-mail.</p><ul class="tl">${novos.map(c=>row(c,phone(c)?'WhatsApp':'e-mail')).join('')}</ul></div>
  <div><h3>Próximos shows</h3>${prox.length?`<ul class="tl">${prox.map(e=>{const c=casas.find(x=>String(x.id)===String(e.casa));return`<li><b>${fmt(e.data)}</b> · ${esc(c?c.nome:'')} · ${esc(e.form||'')} · ${esc(e.sit||'')}</li>`}).join('')}</ul>`:'<p class="meta">Nenhum show registrado.</p>'}</div></div>`}
+/* ---------- aba Contatos: funil de casas em conversa ---------- */
+let ctF='todas',ctQ='';
+const ETAPA={fu:'Follow-up vencido',resp:'Respondeu',wait:'Aguardando',show:'Show marcado',pres:'Presença',nota:'Só anotação'};
+function drawContatos(){const L=casas.filter(c=>evOf(c.id).length).map(c=>{const l=evOf(c.id),r=l.filter(e=>e.t!=='anot'),an=anotOf(c.id),s=sit(c)||{k:'nota',txt:'anotação'};
+  const last=r[r.length-1],px=[...r].reverse().find(e=>e.prox);return{c,s,an,last,prox:px?px.prox:''}});
+ const cnt=k=>L.filter(x=>x.s.k===k).length;
+ let V=L.filter(x=>ctF==='todas'||x.s.k===ctF).filter(x=>!ctQ||(x.c.nome+' '+x.c.bairro+' '+(x.an?x.an.txt:'')+' '+(x.c.contato||'')).toLowerCase().includes(ctQ));
+ V.sort((a,b)=>(a.prox||'9999').localeCompare(b.prox||'9999'));
+ const sem=casas.filter(c=>!evOf(c.id).length).sort((a,b)=>a.nome.localeCompare(b.nome));
+ $('#v-contatos').innerHTML=`<div class="acts ctbar">${[['todas','Todas',L.length],...Object.keys(ETAPA).map(k=>[k,ETAPA[k],cnt(k)]).filter(x=>x[2])].map(([k,t,n])=>`<button type="button" class="btn sm ${ctF===k?'':'ghost'}" data-ctf="${k}">${t} (${n})</button>`).join('')}
+  <input id="ctq" placeholder="Buscar casa, pessoa, anotação" value="${esc(ctQ)}"></div>
+ <div class="acts"><input id="ctadd" list="ctl" placeholder="Adicionar casa ao funil (digite o nome)"><datalist id="ctl">${sem.map(c=>`<option value="${esc(c.nome)}">`).join('')}</datalist><button class="btn sm" id="ctaddb" type="button">Registrar contato</button><button class="btn ghost sm" id="ctaddn" type="button">Anotar</button></div>
+ ${V.length?`<div class="scroll"><table class="stack ctt"><tr><th>Casa</th><th>Etapa</th><th>Contato</th><th>Último registro</th><th>Próximo follow-up</th><th>Anotações</th><th></th></tr>
+ ${V.map(x=>`<tr><td><a href="#" data-go="${x.c.id}">${esc(x.c.nome)}</a><div class="meta">${esc(x.c.bairro||'')}${x.c.st?' · '+esc(x.c.st):''}</div></td>
+ <td><span class="sit ${x.s.k}">${esc(x.s.txt)}</span></td>
+ <td class="meta">${esc(x.c.contato||'').slice(0,90)}${x.c.ig?`<div>${esc(x.c.ig)}</div>`:''}</td>
+ <td>${x.last?`${fmt(x.last.d)} · ${esc(TIPOS[x.last.t]||x.last.t)}${x.last.canal?' · '+esc(x.last.canal):''}<div class="meta">${esc((x.last.txt||'').slice(0,140))}${(x.last.txt||'').length>140?'…':''}</div>`:'–'}</td>
+ <td>${x.prox?`<b class="${x.prox<=TODAY()?'late':''}">${fmt(x.prox)}</b>`:'–'}</td>
+ <td class="meta">${x.an?esc(x.an.txt.slice(0,220))+(x.an.txt.length>220?'…':''):''}</td>
+ <td><div class="acts"><button class="btn sm" data-msg="${x.c.id}" type="button">Mensagem</button><button class="btn ghost sm" data-reg="${x.c.id}" type="button">Registrar</button><button class="btn ghost sm" data-anot="${x.c.id}" type="button">Anotações</button></div></td></tr>`).join('')}</table></div>`
+  :'<p class="meta">Nenhuma casa nesse filtro. Registre um contato ou anote na ficha de uma casa para ela aparecer aqui.</p>'}`;
+ $$('[data-ctf]').forEach(b=>b.onclick=()=>{ctF=b.dataset.ctf;drawContatos()});
+ $('#ctq').oninput=e=>{ctQ=e.target.value.toLowerCase();const p=e.target.selectionStart;drawContatos();const i=$('#ctq');i.focus();i.setSelectionRange(p,p)};
+ const pick=()=>casas.find(c=>c.nome===$('#ctadd').value);
+ $('#ctaddb').onclick=()=>{const c=pick();if(c)regDlg(c,'contato')};$('#ctaddn').onclick=()=>{const c=pick();if(c)anotDlg(c)}}
 const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'],MESF=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 function mesOf(t){t=(t||'').toLowerCase();for(let i=0;i<12;i++)if(new RegExp('\\b('+MESF[i]+'|'+MES[i]+')\\b').test(t))return i;const m=t.match(/\b\d{1,2}\/(\d{1,2})\b/);return m&&+m[1]>=1&&+m[1]<=12?+m[1]-1:-1}
 function drawAgenda(){const shows=EV.filter(e=>e.t==='show').sort((a,b)=>(a.data||'').localeCompare(b.data||''));const ind=EV.filter(e=>e.t==='indisp'&&e.data>=TODAY()).sort((a,b)=>a.data.localeCompare(b.data));
@@ -165,5 +198,5 @@ document.addEventListener('click',e=>{if(e.target.closest('.ms .clr'))setTimeout
 function botaoLimpar(){$$('.filters').forEach(f=>{if(f.querySelector('.clrall'))return;const b=document.createElement('button');b.type='button';b.className='btn ghost sm clrall';b.textContent='Limpar filtros';b.onclick=limparF;f.appendChild(b)})}
 const _start=start;
 start=function(){loadF();_start();botaoLimpar();['casas','fest','edit','como'].forEach(syncFilters);render();material();badge();load().then(()=>{kpis();rerender()});setInterval(async()=>{if(D.sync&&D.sync.token&&!document.hidden){EV=merge(EV,await pull());applyStatus();badge()}},120000)};
-const h=location.hash.slice(1);if(['hoje','agenda','numeros'].includes(h))setTimeout(()=>{if($('#app').style.display==='block')show(h)},800);
+const h=location.hash.slice(1);if(['hoje','contatos','agenda','numeros'].includes(h))setTimeout(()=>{if($('#app').style.display==='block')show(h)},800);
 })();
