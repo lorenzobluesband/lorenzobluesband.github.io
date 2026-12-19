@@ -109,6 +109,7 @@ dialog textarea{width:100%;min-height:120px;margin:8px 0}
 #xdlg{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;width:min(560px,94vw);padding:0}#xdlg::backdrop{background:#000a}
 #xdlg .xh{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}#xdlg .xb{padding:14px 16px}#xdlg label{display:block;margin:8px 0;font-size:14px;color:var(--soft)}#xdlg input,#xdlg select,#xdlg textarea{width:100%;margin-top:4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
 .hint{font-size:13px;color:var(--muted)}.trip{padding-left:18px}.trip li{margin:6px 0}
+.keep{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);margin:4px 0 10px;cursor:pointer}.keep input{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
 .fest{width:16px;height:16px;background:#F3EDE4;border:2px solid #B8432B;transform:rotate(45deg)}
 .leaflet-container{font:14px Inter,sans-serif;background:#0f1418}
 .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.5)}
@@ -129,6 +130,7 @@ dialog textarea{width:100%;min-height:120px;margin:8px 0}
 <p>Prospecção de shows 2027. Entre com seu usuário.</p>
 <input id="lu" name="username" autocomplete="username" placeholder="Usuário" required>
 <input id="lp" name="password" type="password" autocomplete="current-password" placeholder="Senha" required>
+<label class="keep"><input type="checkbox" id="lk" checked> Manter conectado neste aparelho</label>
 <button class="btn" style="width:100%">Entrar</button>
 <div id="lerr" role="alert"></div>
 </form>
@@ -185,11 +187,11 @@ async function decrypt(u,p){
  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(e.iv)},kek,b64(e.key));
  const dk=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
- sessionStorage.setItem('lbb-k',JSON.stringify([u,btoa(String.fromCharCode(...new Uint8Array(raw)))]));
+ const kk=JSON.stringify([u,btoa(String.fromCharCode(...new Uint8Array(raw)))]);sessionStorage.setItem('lbb-k',kk);if(document.getElementById('lk')&&document.getElementById('lk').checked)localStorage.setItem('lbb-k',kk);else localStorage.removeItem('lbb-k');
  return JSON.parse(new TextDecoder().decode(pt));
 }
 async function resume(){
- try{const s=JSON.parse(sessionStorage.getItem('lbb-k')||'null');if(!s)return null;
+ try{const kk=sessionStorage.getItem('lbb-k')||localStorage.getItem('lbb-k');const s=JSON.parse(kk||'null');if(!s)return null;sessionStorage.setItem('lbb-k',kk);
   const enc=await fetch('dados.enc.json',{cache:'no-store'}).then(r=>r.json());
   const dk=await crypto.subtle.importKey('raw',b64(s[1]),'AES-GCM',false,['decrypt']);
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
@@ -316,7 +318,7 @@ function start(){$('#login').style.display='none';$('#app').style.display='block
 $('#lf').addEventListener('submit',async e=>{e.preventDefault();$('#lerr').textContent='Abrindo…';
  try{D=await decrypt($('#lu').value,$('#lp').value);user=$('#lu').value.toLowerCase().trim();$('#lerr').textContent='';start()}
  catch(err){$('#lerr').textContent='Usuário ou senha não conferem.'}});
-$('#out').addEventListener('click',()=>{sessionStorage.removeItem('lbb-k');location.hash='';location.reload()});
+$('#out').addEventListener('click',()=>{sessionStorage.removeItem('lbb-k');localStorage.removeItem('lbb-k');location.hash='';location.reload()});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){show(b.dataset.v);history.replaceState(null,'','#'+b.dataset.v)}});
 document.addEventListener('input',e=>{const box=e.target.closest('.filters');if(!box)return;const g=box.dataset.f;
  if(e.target.type==='search'){st[g].q=e.target.value;render();return}
