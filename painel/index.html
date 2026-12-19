@@ -82,7 +82,8 @@ dialog::backdrop{background:#000a}
 dialog textarea{width:100%;min-height:120px;margin:8px 0}
 .scroll{overflow-x:auto}
 @media(max-width:880px){.mapwrap{grid-template-columns:minmax(0,1fr)}.side{max-height:none}#map{height:56vh}.top .who{margin-left:0;width:100%}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-weight:400}.stack td:empty{display:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-weight:400}.stack td:empty{display:none}.stack tr:has(th){display:none}}
+@media(max-width:760px){nav{flex-wrap:wrap;overflow:visible;gap:0 2px}nav button{font-size:15px;padding:8px 10px;min-height:40px}}
 .ms{position:relative}
 .ms summary{list-style:none;cursor:pointer;min-height:44px;padding:10px 30px 10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);white-space:nowrap;font-size:15px}
 .ms summary::-webkit-details-marker{display:none}
