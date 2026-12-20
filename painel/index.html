@@ -190,7 +190,7 @@ async function decrypt(u,p){
  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(e.iv)},kek,b64(e.key));
  const dk=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
- const kk=JSON.stringify([u,btoa(String.fromCharCode(...new Uint8Array(raw)))]);sessionStorage.setItem('lbb-k',kk);if(document.getElementById('lk')&&document.getElementById('lk').checked)localStorage.setItem('lbb-k',kk);else localStorage.removeItem('lbb-k');
+ const kk=JSON.stringify([u.toLowerCase().trim(),btoa(String.fromCharCode(...new Uint8Array(raw)))]);sessionStorage.setItem('lbb-k',kk);if(document.getElementById('lk')&&document.getElementById('lk').checked)localStorage.setItem('lbb-k',kk);else localStorage.removeItem('lbb-k');
  return JSON.parse(new TextDecoder().decode(pt));
 }
 async function resume(){
@@ -198,7 +198,7 @@ async function resume(){
   const enc=await fetch('dados.enc.json',{cache:'no-store'}).then(r=>r.json());
   const dk=await crypto.subtle.importKey('raw',b64(s[1]),'AES-GCM',false,['decrypt']);
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
-  user=s[0];return JSON.parse(new TextDecoder().decode(pt));}catch(e){return null}
+  user=String(s[0]).toLowerCase().trim();return JSON.parse(new TextDecoder().decode(pt));}catch(e){return null}
 }
 const bat=v=>{v=(v||'').toLowerCase();if(/duo|trio|acúst|acust/.test(v))return'Só duo/trio';if(v.startsWith('sim'))return'Sim';if(/^n[aã]o/.test(v))return/sei/.test(v)?'Não sei':'Não';return'Não sei'};
 const reg=c=>/primeira/i.test(c.regiao)?(/itaipava|petr/i.test(c.bairro)?'Petrópolis/Itaipava':/penedo/i.test(c.bairro)?'Penedo':/barra|recreio/i.test(c.bairro)?'Rio – Zona Oeste':'Rio – Zona Sul/Centro'):c.regiao;
@@ -344,6 +344,6 @@ $('#dclose').addEventListener('click',()=>$('#dlg').close());
 $('#dcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#dout').value);$('#dmsg').textContent='Copiado. Cole no chat com o Claude.'}catch(err){$('#dout').select();$('#dmsg').textContent='Selecionei o texto: copie manualmente.'}});
 resume().then(d=>{if(d){D=d;start()}});
 </script>
-<script src="extra.js?v=202612202012"></script>
+<script src="extra.js?v=202612202058"></script>
 </body>
 </html>
