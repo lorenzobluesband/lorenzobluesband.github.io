@@ -163,20 +163,64 @@ function drawContatos(){const L=casas.filter(c=>evOf(c.id).length).map(c=>{const
  $('#ctq').oninput=e=>{ctQ=e.target.value.toLowerCase();const p=e.target.selectionStart;drawContatos();const i=$('#ctq');i.focus();i.setSelectionRange(p,p)};
  const pick=()=>casas.find(c=>c.nome===$('#ctadd').value);
  $('#ctaddb').onclick=()=>{const c=pick();if(c)regDlg(c,'contato')};$('#ctaddn').onclick=()=>{const c=pick();if(c)anotDlg(c)}}
-/* ---------- aba Vídeos: só players do YouTube (nada é hospedado no site) ---------- */
-let vdF='shows';
-const vcard=v=>`<div class="vid"><button type="button" class="vthumb" data-yt="${esc(v.id)}" aria-label="Tocar ${esc(v.t)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span>${v.dur?`<span class="dur">${esc(v.dur)}</span>`:''}</button><div class="vt">${esc(v.t)} <a href="https://youtu.be/${esc(v.id)}" target="_blank" rel="noopener" class="meta">YouTube ↗</a></div></div>`;
-function drawVideos(){const V=D.videos||{shows:[],outros:[],avulsas:[]},sh=V.shows||[];
+/* ---------- aba Vídeos: só players do YouTube (nada é hospedado no site) ----------
+   Catálogo = D.videos (videos.json, vindo do Claude) + eventos t:'video' (op add/del) gravados pelo painel. */
+let vdF='shows',vdEd=false;
+const VADM=()=>user==='lorenzo';
+const ytId=s=>{s=(s||'').trim();const m=s.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:''};
+const vkey=(g,s)=>g==='sets'||g==='musicas'?g+'|'+s.data+'|'+s.casa:g;
+function vids(){const B=D.videos||{};const V={atualizado:B.atualizado,shows:(B.shows||[]).map(s=>({data:s.data,casa:s.casa,sets:[...(s.sets||[])],musicas:[...(s.musicas||[])]})),outros:[...(B.outros||[])],avulsas:[...(B.avulsas||[])]},lixo={};
+ const lists=()=>[['outros',null,V.outros],['avulsas',null,V.avulsas],...V.shows.flatMap(s=>[['sets',s,s.sets],['musicas',s,s.musicas]])];
+ const find=id=>{for(const [g,s,l] of lists()){const i=l.findIndex(x=>x.id===id);if(i>=0)return{g,s,l,i}}return null};
+ EV.filter(e=>e.t==='video').sort((a,b)=>(a.v||0)-(b.v||0)).forEach(e=>{const f=find(e.vid);
+  if(e.op==='del'){if(f){lixo[e.vid]={e,item:f.l[f.i],g:f.g,data:f.s&&f.s.data,casa:f.s&&f.s.casa};f.l.splice(f.i,1)}return}
+  if(e.op!=='add')return;delete lixo[e.vid];const it={t:e.titulo||'Vídeo',id:e.vid,dur:e.dur||''};let s=null,l;
+  if(e.g==='sets'||e.g==='musicas'){s=V.shows.find(x=>x.data===e.data&&x.casa===e.sc);if(!s){s={data:e.data,casa:e.sc,sets:[],musicas:[]};V.shows.push(s)}l=s[e.g]}else l=V[e.g==='avulsas'?'avulsas':'outros'];
+  if(f&&vkey(f.g,f.s)===vkey(e.g,s||{})){f.l[f.i]=it;return}
+  if(f)f.l.splice(f.i,1);(e.g==='sets'||e.g==='musicas')?l.push(it):l.unshift(it)});
+ V.shows=V.shows.filter(s=>s.sets.length||s.musicas.length).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+ V.lixo=Object.values(lixo).sort((a,b)=>(b.e.v||0)-(a.e.v||0));V.where={};lists().forEach(([g,s,l])=>l.forEach(x=>V.where[x.id]={g,data:s&&s.data,casa:s&&s.casa}));return V}
+const vcard=v=>`<div class="vid"><button type="button" class="vthumb" data-yt="${esc(v.id)}" aria-label="Tocar ${esc(v.t)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span>${v.dur?`<span class="dur">${esc(v.dur)}</span>`:''}</button><div class="vt">${esc(v.t)} <a href="https://youtu.be/${esc(v.id)}" target="_blank" rel="noopener" class="meta">YouTube ↗</a></div>${vdEd?`<div class="acts vadm"><button type="button" class="btn ghost sm" data-ved="${esc(v.id)}">Editar</button><button type="button" class="btn ghost sm" data-vdel="${esc(v.id)}">Excluir</button></div>`:''}</div>`;
+const GN={sets:'Show completo (set inteiro)',musicas:'Música de um show',outros:'Outras sessões (jam, ensaio)',avulsas:'Música sem show identificado'};
+function vidDlg(id){const V=vids(),w=id&&V.where[id],cur=w?(w.g==='sets'||w.g==='musicas'?V.shows.find(s=>s.data===w.data&&s.casa===w.casa)[w.g]:V[w.g]).find(x=>x.id===id):null;
+ const shs=V.shows.map(s=>`<option value="${esc(s.data+'|'+s.casa)}"${w&&w.data===s.data&&w.casa===s.casa?' selected':''}>${fmt(s.data)} · ${esc(s.casa)}</option>`).join('');
+ dlg(id?'Editar vídeo':'Cadastrar vídeo',`<label>Link do YouTube<input id="vu" value="${id?'https://youtu.be/'+esc(id):''}" placeholder="https://youtu.be/…"${id?' disabled':''}></label>
+ <label>Título<input id="vtt" value="${esc(cur?cur.t:'')}" placeholder="ex.: Set 1, ou nome da música"></label>
+ <label>Duração (opcional)<input id="vdu" value="${esc(cur?cur.dur:'')}" placeholder="ex.: 4:35 ou 1:02:10"></label>
+ <label>Onde entra<select id="vg">${Object.entries(GN).map(([k,t])=>`<option value="${k}"${(w?w.g:vdF==='outros'?'outros':vdF==='musicas'?'musicas':'sets')===k?' selected':''}>${t}</option>`).join('')}</select></label>
+ <div id="vshw"><label>Show<select id="vsh">${shs}<option value="+">Novo show…</option></select></label>
+ <div id="vnew" class="acts"><label>Data<input type="date" id="vnd"></label><label>Casa<input id="vnc" placeholder="ex.: Bistrô do Mato"></label></div></div>
+ <p class="meta" id="vmsg"></p><div class="acts"><button class="btn" id="vok" type="button">Salvar</button></div>`);
+ const upd=()=>{const sh=['sets','musicas'].includes($('#vg').value);$('#vshw').style.display=sh?'':'none';$('#vnew').style.display=sh&&$('#vsh').value==='+'?'':'none'};
+ $('#vg').onchange=upd;$('#vsh').onchange=upd;upd();
+ $('#vu').onchange=async()=>{const y=ytId($('#vu').value);$('#vmsg').textContent=y?(V.where[y]?'Esse vídeo já está no catálogo: salvar vai movê-lo/atualizá-lo.':''):'Link não reconhecido.';
+  if(y&&!$('#vtt').value)try{const r=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+y));if(r.ok){const j=await r.json();if(!$('#vtt').value)$('#vtt').value=j.title||''}}catch(e){}};
+ $('#vok').onclick=async()=>{const y=id||ytId($('#vu').value);if(!y){$('#vmsg').textContent='Cole um link do YouTube válido.';return}
+  const g=$('#vg').value,e={t:'video',op:'add',casa:'-',d:TODAY(),vid:y,titulo:$('#vtt').value.trim()||'Vídeo',dur:$('#vdu').value.trim(),g};
+  if(g==='sets'||g==='musicas'){if($('#vsh').value==='+'){e.data=$("#vnd").value;e.sc=$("#vnc").value.trim();if(!e.data||!e.sc){$('#vmsg').textContent='Preencha data e casa do show novo.';return}}else[e.data,e.sc]=$("#vsh").value.split('|')}
+  closeDlg();await add(e);vdF=g==='avulsas'?'musicas':g==='sets'?'shows':g;drawVideos()}}
+function drawVideos(){const V=vids(),sh=V.shows;if(!VADM())vdEd=false;
  const grp=(h,l)=>l.length?`<div class="vgrp"><h3>${h}</h3><div class="vgrid">${l.map(vcard).join('')}</div></div>`:'';
- const nS=sh.reduce((a,s)=>a+s.sets.length,0),nM=sh.reduce((a,s)=>a+s.musicas.length,0)+(V.avulsas||[]).length;
+ const nS=sh.reduce((a,s)=>a+s.sets.length,0),nM=sh.reduce((a,s)=>a+s.musicas.length,0)+V.avulsas.length;
  let body='';
  if(vdF==='shows')body=sh.filter(s=>s.sets.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.sets)).join('');
- if(vdF==='musicas')body=sh.filter(s=>s.musicas.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.musicas)).join('')+grp('Outras músicas (show não identificado)',V.avulsas||[]);
- if(vdF==='outros')body=grp('Sessões, jams e ensaios',V.outros||[]);
- $('#v-videos').innerHTML=`<div class="acts">${[['shows','Shows completos',nS],['musicas','Músicas por show',nM],['outros','Outras sessões',(V.outros||[]).length]].map(([k,t,n])=>`<button type="button" class="btn sm ${vdF===k?'':'ghost'}" data-vdf="${k}">${t} (${n})</button>`).join('')}</div>
+ if(vdF==='musicas')body=sh.filter(s=>s.musicas.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.musicas)).join('')+grp('Outras músicas (show não identificado)',V.avulsas);
+ if(vdF==='outros')body=grp('Sessões, jams e ensaios',V.outros);
+ if(vdF==='lixo')body=V.lixo.length?`<div class="scroll"><table class="stack"><tr><th>Vídeo</th><th>Estava em</th><th>Excluído</th><th></th></tr>${V.lixo.map(x=>`<tr><td>${esc(x.item.t)} <a class="meta" href="https://youtu.be/${esc(x.item.id)}" target="_blank" rel="noopener">YouTube ↗</a></td><td>${esc(GN[x.g])}${x.data?` · ${fmt(x.data)} ${esc(x.casa)}`:''}</td><td>${fmt(x.e.d)} · ${esc(NOME[x.e.quem]||x.e.quem||'')}</td><td><button type="button" class="btn ghost sm" data-vres="${esc(x.item.id)}">Restaurar</button></td></tr>`).join('')}</table></div>`:'<p class="meta">Nenhum vídeo excluído.</p>';
+ const mine=EV.filter(e=>e.t==='video').length;
+ const adm=VADM()?`<div class="acts"><button type="button" class="btn sm" id="vadd">+ Cadastrar vídeo</button><button type="button" class="btn sm ${vdEd?'':'ghost'}" id="vedt">${vdEd?'Concluir edição':'Editar / excluir'}</button>${V.lixo.length?`<button type="button" class="btn sm ${vdF==='lixo'?'':'ghost'}" data-vdf="lixo">Excluídos (${V.lixo.length})</button>`:''}${mine?`<button type="button" class="btn ghost sm" id="vexp">Copiar alterações para o Claude</button>`:''}</div>
+ ${mine&&syncState!=='ok'?'<p class="meta">Suas alterações estão salvas só neste aparelho até a sincronização do painel ser ligada. Para valerem para todos, use “Copiar alterações para o Claude” e cole no chat.</p>':''}`:'';
+ $('#v-videos').innerHTML=`<div class="acts">${[['shows','Shows completos',nS],['musicas','Músicas por show',nM],['outros','Outras sessões',V.outros.length]].map(([k,t,n])=>`<button type="button" class="btn sm ${vdF===k?'':'ghost'}" data-vdf="${k}">${t} (${n})</button>`).join('')}</div>${adm}
  <p class="meta">Vídeos do canal no YouTube (não listados), do mais recente para o mais antigo. Toque na capa para assistir aqui. Atualizado em ${fmt(V.atualizado||'')}.</p>${body||'<p class="meta">Nenhum vídeo.</p>'}`;
  $$('[data-vdf]').forEach(b=>b.onclick=()=>{vdF=b.dataset.vdf;drawVideos()});
- $$('#v-videos .vthumb').forEach(b=>b.onclick=()=>{const f=document.createElement('iframe');f.src=`https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0`;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.className='vframe';f.title='Vídeo';b.replaceWith(f)})}
+ $$('#v-videos .vthumb').forEach(b=>b.onclick=()=>{const f=document.createElement('iframe');f.src=`https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0`;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.className='vframe';f.title='Vídeo';b.replaceWith(f)});
+ if(!VADM())return;
+ $('#vadd').onclick=()=>vidDlg();$('#vedt').onclick=()=>{vdEd=!vdEd;if(vdF==='lixo')vdF='shows';drawVideos()};
+ $$('[data-ved]').forEach(b=>b.onclick=()=>vidDlg(b.dataset.ved));
+ $$('[data-vdel]').forEach(b=>b.onclick=async()=>{if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Confirmar exclusão';b.classList.remove('ghost');return}
+  await add({t:'video',op:'del',casa:'-',d:TODAY(),vid:b.dataset.vdel});drawVideos()});
+ $$('[data-vres]').forEach(b=>b.onclick=async()=>{const x=V.lixo.find(z=>z.item.id===b.dataset.vres);await add({t:'video',op:'add',casa:'-',d:TODAY(),vid:x.item.id,titulo:x.item.t,dur:x.item.dur||'',g:x.g,casa:"-",data:x.data,sc:x.casa});if(V.lixo.length<=1)vdF="shows";drawVideos()});
+ const ex=$('#vexp');if(ex)ex.onclick=()=>{const t='Alterações de vídeos do painel (aplicar no videos.json):\n'+JSON.stringify(EV.filter(e=>e.t==='video').map(({id,quem,v,...r})=>({...r,quem})));navigator.clipboard.writeText(t).then(()=>ex.textContent='Copiado: cole no chat com o Claude',()=>{ex.textContent='Não consegui copiar'})}}
 const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'],MESF=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 function mesOf(t){t=(t||'').toLowerCase();for(let i=0;i<12;i++)if(new RegExp('\\b('+MESF[i]+'|'+MES[i]+')\\b').test(t))return i;const m=t.match(/\b\d{1,2}\/(\d{1,2})\b/);return m&&+m[1]>=1&&+m[1]<=12?+m[1]-1:-1}
 function drawAgenda(){const shows=EV.filter(e=>e.t==='show').sort((a,b)=>(a.data||'').localeCompare(b.data||''));const ind=EV.filter(e=>e.t==='indisp'&&e.data>=TODAY()).sort((a,b)=>a.data.localeCompare(b.data));
