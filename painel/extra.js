@@ -32,7 +32,8 @@ async function push(tries=3){
  else if((r.status===409||r.status===422)&&tries>0){EV=merge(EV,await pull());return push(tries-1)}
  else syncState='erro';
  badge()}
-async function load(){EV=merge(D.eventos||[],local(),await pull());applyStatus();badge()}
+async function load(){const R=await pull(),ids=new Set([...R,...(D.eventos||[])].map(e=>e.id));EV=merge(D.eventos||[],local(),R);applyStatus();badge();
+ if(syncState==='ok'&&local().some(e=>!ids.has(e.id)))push()} /* registros feitos antes da sincronização sobem sozinhos */
 async function add(e){e.id=e.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6));e.quem=e.quem||user;e.v=Date.now();EV=merge(EV,[e]);applyStatus();await push();rerender()}
 function applyStatus(){const last={};EV.filter(e=>e.t==='status').forEach(e=>last[e.casa]=e.val);casas.forEach(c=>{if(last[c.id])c.st=last[c.id]})}
 function badge(){let b=$('#sync');if(!b){b=document.createElement('span');b.id='sync';$('.who').prepend(b)}
