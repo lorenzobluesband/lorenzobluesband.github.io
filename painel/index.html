@@ -221,7 +221,7 @@ function prep(){
  try{saved=JSON.parse(localStorage.getItem('lbb-status')||'{}')}catch(e){}
  casas=D.casas.map(c=>{let lat=c.lat,lon=c.lon;
   if(lat&&c.geo!=='endereço'&&c.geo!=='nome'){const k=lat.toFixed(3)+lon.toFixed(3),n=seen[k]=(seen[k]||0)+1,a=n*2.4;lat+=Math.sin(a)*.0025*Math.sqrt(n);lon+=Math.cos(a)*.0025*Math.sqrt(n)}
-  return{...c,sm:!!c.semmusica,mu:c.semmusica?'Sem música ainda':'Já tem música',r:reg(c),b:bat(c.bateria),sty:styles([c.estilos,c.musica,c.bandas].join(' ')),lat,lon,st:saved[c.id]||c.status||'A fazer'}});
+  return{...c,sm:!!c.semmusica,mu:c.semmusica?'Sem música ainda':'Já tem música',r:reg(c),b:bat(c.bateria),sty:styles([c.estilos,c.musica,c.bandas].join(' ')),lat,lon,city:c.cidade||'',st:saved[c.id]||c.status||'A fazer'}});
  const UFN={RJ:'Rio de Janeiro',MG:'Minas Gerais',SP:'São Paulo',ES:'Espírito Santo',RS:'Rio Grande do Sul',PR:'Paraná',SC:'Santa Catarina',GO:'Goiás',DF:'Distrito Federal',PE:'Pernambuco',BA:'Bahia',CE:'Ceará'};
  const ufOf=t=>{t=t||'';const m=t.match(/\b(RJ|MG|SP|ES|RS|PR|SC|GO|DF|PE|BA|CE)\b/);if(m)return UFN[m[1]];
   if(/barbacena|juiz de fora|tiradentes|são joão del|ibitipoca|carrancas|lafaiete|santos dumont|matias barbosa|ouro preto/i.test(t))return UFN.MG;
@@ -236,7 +236,7 @@ function ms(k,a){return`<details class="ms" data-k="${k}"><summary>${LAB[k]}: to
 function buildFilters(){
  const regs=[...new Set(casas.map(c=>c.r))].sort(),S=STY.map(s=>s[0]);
  const F={
-  casas:`<input type="search" data-k="q" placeholder="Buscar casa, bairro, banda, contato">${ms('lay',['Casas','Festivais e eventos'])}${ms('uf',[...new Set(casas.map(c=>c.uf))].sort())}${ms('r',regs)}${ms('mu',['Já tem música','Sem música ainda'])}${ms('sty',S)}${ms('p',['1','2','3'])}${ms('b',['Sim','Só duo/trio','Não','Não sei'])}${ms('st',STATUS)}${ms('ct',['Com WhatsApp/telefone','Com e-mail','Só Instagram'])}`,
+  casas:`<input type="search" data-k="q" placeholder="Buscar casa, bairro, banda, contato">${ms('lay',['Casas','Festivais e eventos'])}${ms('uf',[...new Set(casas.map(c=>c.uf))].sort())}${ms('r',regs)}${ms('city',[])}${ms('mu',['Já tem música','Sem música ainda'])}${ms('sty',S)}${ms('p',['1','2','3'])}${ms('b',['Sim','Só duo/trio','Não','Não sei'])}${ms('st',STATUS)}${ms('ct',['Com WhatsApp/telefone','Com e-mail','Só Instagram'])}`,
   fest:`<input type="search" data-k="q" placeholder="Buscar festival, cidade, produtor">${ms('uf',[...new Set(D.festivais.map(f=>f._uf))].sort())}${ms('city',[...new Set(D.festivais.map(f=>f._city))].sort((a,b)=>a.localeCompare(b)))}${ms('sty',S)}${ms('p',[...new Set(D.festivais.map(f=>f.Prioridade).filter(Boolean))].sort())}`,
   edit:`<input type="search" data-k="q" placeholder="Buscar edital, quem pode, o que financia">${ms('qp',['PF','MEI','CNPJ'])}`,
   como:`<input type="search" data-k="q" placeholder="Buscar canal ou tipo de contratante">`};
@@ -249,7 +249,7 @@ const has=(g,k,v)=>{const s=st[g][k];return!s||!s.size||s.has(v)},any=(g,k,arr)=
 const hasPhone=c=>/\d{4}[-\s]?\d{4}/.test(c.contato||''),hasMail=c=>/[\w.+-]+@[\w-]+\.\w/.test([c.contato,c.site].join(' '));
 const ctype=c=>hasPhone(c)?['Com WhatsApp/telefone'].concat(hasMail(c)?['Com e-mail']:[]):hasMail(c)?['Com e-mail']:igU(c.ig)?['Só Instagram']:[];
 function fCasas(){const q=(st.casas.q||'').toLowerCase();
- return casas.filter(c=>has('casas','uf',c.uf)&&has('casas','mu',c.mu)&&has('casas','r',c.r)&&any('casas','sty',c.sty)&&has('casas','p',c.prio)&&has('casas','b',c.b)&&has('casas','st',c.st)&&any('casas','ct',ctype(c))
+ return casas.filter(c=>has('casas','uf',c.uf)&&has('casas','mu',c.mu)&&has('casas','r',c.r)&&has('casas','city',c.city)&&any('casas','sty',c.sty)&&has('casas','p',c.prio)&&has('casas','b',c.b)&&has('casas','st',c.st)&&any('casas','ct',ctype(c))
   &&(!q||[c.nome,c.bairro,c.estilos,c.bandas,c.ig,c.musica,c.contato].join(' ').toLowerCase().includes(q)))}
 function fFest(){const f=st.fest,q=(f.q||'').toLowerCase();
  return D.festivais.filter(x=>has('fest','uf',x._uf)&&has('fest','city',x._city)&&any('fest','sty',x._sty)&&has('fest','p',x.Prioridade)&&(!q||Object.values(x).join(' ').toLowerCase().includes(q)))}
@@ -311,7 +311,11 @@ function drawComo(){const q=(st.como.q||'').toLowerCase();
  table('#tc',D.como.filter(x=>!q||Object.values(x).join(' ').toLowerCase().includes(q)),[['Canal/tipo de contratante','Canal / contratante'],['Como abordar','Como abordar'],['Material a mandar','Material'],['Follow-up','Follow-up'],['Observação','Observação']],'')}
 function render(){const v=$('.view.on').id.slice(2);
  if(v==='mapa')drawMap(fCasas());if(v==='casas')drawList(fCasas());if(v==='festivais')drawFest();if(v==='editais')drawEdit();if(v==='como')drawComo();}
-function syncFilters(g){$$(`.filters[data-f="${g}"]`).forEach(el=>{el.querySelectorAll('input[type=search]').forEach(i=>{i.value=st[g].q||''});
+function cityBox(){const rs=st.casas.r,pool=rs&&rs.size?casas.filter(c=>rs.has(c.r)):[],cnt={};pool.forEach(c=>cnt[c.city]=(cnt[c.city]||0)+1);
+ const cs=Object.keys(cnt).sort((a,b)=>a.localeCompare(b));if(st.casas.city)st.casas.city=new Set([...st.casas.city].filter(x=>cnt[x]));
+ $$('.filters[data-f="casas"] .ms[data-k="city"]').forEach(d=>{d.style.display=cs.length>1?'':'none';if(cs.length<2)d.open=false;const sig=cs.join('|');if(d.dataset.sig===sig)return;d.dataset.sig=sig;
+  d.querySelector('.box').innerHTML=cs.map(x=>`<label><input type="checkbox" value="${esc(x)}">${esc(x)} <small class="meta">(${cnt[x]})</small></label>`).join('')+'<button type="button" class="clr">Limpar</button>'})}
+function syncFilters(g){if(g==='casas')cityBox();$$(`.filters[data-f="${g}"]`).forEach(el=>{el.querySelectorAll('input[type=search]').forEach(i=>{i.value=st[g].q||''});
  el.querySelectorAll('.ms').forEach(d=>{const k=d.dataset.k,s=st[g][k]||new Set();d.querySelectorAll('input').forEach(i=>{i.checked=s.has(i.value)});
   const sm=d.querySelector('summary');if(k==='lay'&&!s.size){sm.textContent='No mapa: casas e festivais';sm.classList.remove('on');return}
   sm.textContent=LAB[k]+': '+(s.size?(s.size===1?[...s][0]:s.size+' escolhidos'):'todos');sm.classList.toggle('on',!!s.size)})})}
