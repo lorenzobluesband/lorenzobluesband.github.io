@@ -119,10 +119,10 @@ document.addEventListener('change',e=>{if(!e.target.classList.contains('st'))ret
 
 /* ---------- abas novas ---------- */
 const nav=document.querySelector('nav');
-[['hoje','Hoje'],['contatos','Contatos'],['agenda','Agenda'],['numeros','Números']].forEach(([v,t],i)=>{const b=document.createElement('button');b.setAttribute('role','tab');b.dataset.v=v;b.textContent=t;i===0?nav.prepend(b):i===1?nav.children[0].after(b):nav.appendChild(b);
+[['hoje','Hoje'],['contatos','Contatos'],['agenda','Agenda'],['numeros','Números'],['videos','Vídeos']].forEach(([v,t],i)=>{const b=document.createElement('button');b.setAttribute('role','tab');b.dataset.v=v;b.textContent=t;i===0?nav.prepend(b):i===1?nav.children[0].after(b):nav.appendChild(b);
  const s=document.createElement('section');s.className='view';s.id='v-'+v;$('main.wrap').appendChild(s)});
 const _render=render;
-render=function(){_render();const v=$('.view.on').id.slice(2);if(v==='hoje')drawHoje();if(v==='contatos')drawContatos();if(v==='agenda')drawAgenda();if(v==='numeros')drawNum();if(v==='casas')deco()};
+render=function(){_render();const v=$('.view.on').id.slice(2);if(v==='hoje')drawHoje();if(v==='contatos')drawContatos();if(v==='videos')drawVideos();if(v==='agenda')drawAgenda();if(v==='numeros')drawNum();if(v==='casas')deco()};
 function rerender(){render();const h=$('#side h3');const c=h&&casas.find(x=>x.nome===h.textContent);if(c&&$('.view.on').id==='v-mapa')$('#side').innerHTML=ficha(c)}
 function deco(){$$('#list article').forEach(a=>{const h=a.querySelector('h4[data-id]');if(!h||a.querySelector('.sit'))return;const c=casas.find(x=>String(x.id)===h.dataset.id),s=c&&sit(c);
  const tags=a.querySelector('.tags');if(s&&tags)tags.insertAdjacentHTML('afterbegin',`<span class="sit ${s.k}">${esc(s.txt)}</span>`);
@@ -163,6 +163,20 @@ function drawContatos(){const L=casas.filter(c=>evOf(c.id).length).map(c=>{const
  $('#ctq').oninput=e=>{ctQ=e.target.value.toLowerCase();const p=e.target.selectionStart;drawContatos();const i=$('#ctq');i.focus();i.setSelectionRange(p,p)};
  const pick=()=>casas.find(c=>c.nome===$('#ctadd').value);
  $('#ctaddb').onclick=()=>{const c=pick();if(c)regDlg(c,'contato')};$('#ctaddn').onclick=()=>{const c=pick();if(c)anotDlg(c)}}
+/* ---------- aba Vídeos: só players do YouTube (nada é hospedado no site) ---------- */
+let vdF='shows';
+const vcard=v=>`<div class="vid"><button type="button" class="vthumb" data-yt="${esc(v.id)}" aria-label="Tocar ${esc(v.t)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span>${v.dur?`<span class="dur">${esc(v.dur)}</span>`:''}</button><div class="vt">${esc(v.t)} <a href="https://youtu.be/${esc(v.id)}" target="_blank" rel="noopener" class="meta">YouTube ↗</a></div></div>`;
+function drawVideos(){const V=D.videos||{shows:[],outros:[],avulsas:[]},sh=V.shows||[];
+ const grp=(h,l)=>l.length?`<div class="vgrp"><h3>${h}</h3><div class="vgrid">${l.map(vcard).join('')}</div></div>`:'';
+ const nS=sh.reduce((a,s)=>a+s.sets.length,0),nM=sh.reduce((a,s)=>a+s.musicas.length,0)+(V.avulsas||[]).length;
+ let body='';
+ if(vdF==='shows')body=sh.filter(s=>s.sets.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.sets)).join('');
+ if(vdF==='musicas')body=sh.filter(s=>s.musicas.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.musicas)).join('')+grp('Outras músicas (show não identificado)',V.avulsas||[]);
+ if(vdF==='outros')body=grp('Sessões, jams e ensaios',V.outros||[]);
+ $('#v-videos').innerHTML=`<div class="acts">${[['shows','Shows completos',nS],['musicas','Músicas por show',nM],['outros','Outras sessões',(V.outros||[]).length]].map(([k,t,n])=>`<button type="button" class="btn sm ${vdF===k?'':'ghost'}" data-vdf="${k}">${t} (${n})</button>`).join('')}</div>
+ <p class="meta">Vídeos do canal no YouTube (não listados), do mais recente para o mais antigo. Toque na capa para assistir aqui. Atualizado em ${fmt(V.atualizado||'')}.</p>${body||'<p class="meta">Nenhum vídeo.</p>'}`;
+ $$('[data-vdf]').forEach(b=>b.onclick=()=>{vdF=b.dataset.vdf;drawVideos()});
+ $$('#v-videos .vthumb').forEach(b=>b.onclick=()=>{const f=document.createElement('iframe');f.src=`https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0`;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.className='vframe';f.title='Vídeo';b.replaceWith(f)})}
 const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'],MESF=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 function mesOf(t){t=(t||'').toLowerCase();for(let i=0;i<12;i++)if(new RegExp('\\b('+MESF[i]+'|'+MES[i]+')\\b').test(t))return i;const m=t.match(/\b\d{1,2}\/(\d{1,2})\b/);return m&&+m[1]>=1&&+m[1]<=12?+m[1]-1:-1}
 function drawAgenda(){const shows=EV.filter(e=>e.t==='show').sort((a,b)=>(a.data||'').localeCompare(b.data||''));const ind=EV.filter(e=>e.t==='indisp'&&e.data>=TODAY()).sort((a,b)=>a.data.localeCompare(b.data));
@@ -198,5 +212,5 @@ document.addEventListener('click',e=>{if(e.target.closest('.ms .clr'))setTimeout
 function botaoLimpar(){$$('.filters').forEach(f=>{if(f.querySelector('.clrall'))return;const b=document.createElement('button');b.type='button';b.className='btn ghost sm clrall';b.textContent='Limpar filtros';b.onclick=limparF;f.appendChild(b)})}
 const _start=start;
 start=function(){loadF();_start();botaoLimpar();['casas','fest','edit','como'].forEach(syncFilters);render();material();badge();load().then(()=>{kpis();rerender()});setInterval(async()=>{if(D.sync&&D.sync.token&&!document.hidden){EV=merge(EV,await pull());applyStatus();badge()}},120000)};
-const h=location.hash.slice(1);if(['hoje','contatos','agenda','numeros'].includes(h))setTimeout(()=>{if($('#app').style.display==='block')show(h)},800);
+const h=location.hash.slice(1);if(['hoje','contatos','agenda','numeros','videos'].includes(h))setTimeout(()=>{if($('#app').style.display==='block')show(h)},800);
 })();
