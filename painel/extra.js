@@ -173,11 +173,13 @@ const ytId=s=>{s=(s||'').trim();const m=s.match(/(?:youtu\.be\/|[?&]v=|\/(?:shor
 const GRP=g=>g==='sets'||g==='musicas'||g==='arq';
 const vkey=(g,s)=>GRP(g)?g+'|'+s.data+'|'+s.casa:g;
 const MS=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-const fmtA=x=>{const [y,m,dd]=(x||'').split('-');if(!m||/z/.test(m))return y||'';const mm=MS[+m-1]||'';return /^\d\d$/.test(dd||'')?`${dd}/${m}/${y}`:`${mm}/${y}`};
+const fmtA=x=>{const [y,m,dd]=(x||'').split('-');if(!/^\d\d$/.test(m||''))return y||'';const mm=MS[+m-1]||'';return /^\d\d$/.test(dd||'')?`${dd}/${m}/${y}`:`${mm}/${y}`};
 function vids(){const B=D.videos||{};const V={atualizado:B.atualizado,shows:(B.shows||[]).map(s=>({...s,sets:[...(s.sets||[])],musicas:[...(s.musicas||[])]})),outros:[...(B.outros||[])],avulsas:[...(B.avulsas||[])],arquivo:(B.arquivo||[]).map(a=>({...a,videos:[...(a.videos||[])]}))},lixo={};
  const lists=()=>[['outros',null,V.outros],['avulsas',null,V.avulsas],...V.shows.flatMap(s=>[['sets',s,s.sets],['musicas',s,s.musicas]]),...V.arquivo.map(a=>['arq',a,a.videos])];
  const find=id=>{for(const [g,s,l] of lists()){const i=l.findIndex(x=>x.id===id);if(i>=0)return{g,s,l,i}}return null};
- EV.filter(e=>e.t==='video').sort((a,b)=>(a.v||0)-(b.v||0)).forEach(e=>{const f=find(e.vid);
+ EV.filter(e=>e.t==='video'||e.t==='vgrupo').sort((a,b)=>(a.v||0)-(b.v||0)).forEach(e=>{
+  if(e.t==='vgrupo'){const s=(e.k==='arq'?V.arquivo:V.shows).find(x=>x.data===e.data&&x.casa===e.sc);if(s){if(e.nd)s.data=e.nd;if(e.nc)s.casa=e.nc;if(e.nb&&e.k==='arq')s.banda=e.nb;if(e.nn!=null)s.nota=e.nn}return}
+  const f=find(e.vid);
   if(e.op==='del'){if(f){lixo[e.vid]={e,item:f.l[f.i],g:f.g,data:f.s&&f.s.data,casa:f.s&&f.s.casa,banda:f.s&&f.s.banda};f.l.splice(f.i,1)}return}
   if(e.op!=='add')return;delete lixo[e.vid];const it={t:e.titulo||'Vídeo',id:e.vid,dur:e.dur||''};if(f&&f.l[f.i].c)it.c=f.l[f.i].c;let s=null,l;
   if(e.g==='arq'){s=V.arquivo.find(x=>x.data===e.data&&x.casa===e.sc);if(!s){s={banda:e.banda||LBB,data:e.data,casa:e.sc,videos:[]};V.arquivo.push(s)}l=s.videos}
@@ -209,18 +211,27 @@ function vidDlg(id){const V=vids(),w=id&&V.where[id];
   const g=$('#vg').value,e={t:'video',op:'add',casa:'-',d:TODAY(),vid:y,titulo:$('#vtt').value.trim()||'Vídeo',dur:$('#vdu').value.trim(),g};
   if(GRP(g)){if($('#vsh').value==='+'){e.data=$('#vnd').value;e.sc=$('#vnc').value.trim();if(g==='arq')e.banda=$('#vnb').value;if(!e.data||!e.sc){$('#vmsg').textContent='Preencha data e casa do show novo.';return}}else[e.data,e.sc]=$('#vsh').value.split('|')}
   closeDlg();await add(e);vdF=g==='avulsas'?'musicas':g==='sets'?'shows':g;drawVideos()}}
+function grpDlg(k,data,casa){const V=vids(),s=(k==='arq'?V.arquivo:V.shows).find(x=>x.data===data&&x.casa===casa);if(!s)return;
+ dlg('Editar show',`<label>Data<input id="gd" value="${esc(s.data)}" placeholder="AAAA-MM-DD"></label><p class="meta">Formato AAAA-MM-DD. Sem o dia exato, use xx (ex.: 2019-05-xx); só o ano: 2019-zz.</p>
+ <label>Casa / evento / nome da sessão<input id="gc" value="${esc(s.casa)}"></label>
+ ${k==='arq'?`<label>Banda<select id="gb">${[LBB,'BR61'].map(b=>`<option${(s.banda||LBB)===b?' selected':''}>${b}</option>`).join('')}</select></label>`:''}
+ <label>Nota (formação, participações, observações)<textarea id="gn" rows="3">${esc(s.nota||'')}</textarea></label>
+ <p class="meta" id="gmsg"></p><div class="acts"><button class="btn" id="gok" type="button">Salvar</button></div>`);
+ $('#gok').onclick=async()=>{const nd=$('#gd').value.trim(),nc=$('#gc').value.trim();if(!/^\d{4}-(\d\d|xx|yy|zz)(-(\d\d|xx))?$/.test(nd)||!nc){$('#gmsg').textContent='Confira a data (AAAA-MM-DD) e o nome.';return}
+  const e={t:'vgrupo',k,casa:'-',d:TODAY(),data:s.data,sc:s.casa,nd,nc,nn:$('#gn').value.trim()};if(k==='arq')e.nb=$('#gb').value;closeDlg();await add(e);drawVideos()}}
 function drawVideos(){const V=vids(),sh=V.shows;if(!VADM())vdEd=false;
- const grp=(h,l,s)=>l.length?`<div class="vgrp">${s&&s.flyer?`<div class="vgh">${fly(s)}<div><h3>${h}</h3>${s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}</div></div>`:`<h3>${h}</h3>${s&&s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}`}<div class="vgrid">${l.map(vcard).join('')}</div></div>`:'';
+ const ged=(s,k)=>vdEd&&s?`<button type="button" class="btn ghost sm" data-vge="${k}" data-gd="${esc(s.data)}" data-gc="${esc(s.casa)}">Editar show</button>`:'';
+ const grp=(h,l,s,k)=>l.length?`<div class="vgrp">${s&&s.flyer?`<div class="vgh">${fly(s)}<div><h3>${h}</h3>${s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}</div></div>`:`<h3>${h}</h3>${s&&s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}`}<div class="vgrid">${l.map(vcard).join('')}</div></div>`:'';
  const nS=sh.reduce((a,s)=>a+s.sets.length,0),nM=sh.reduce((a,s)=>a+s.musicas.length,0)+V.avulsas.length,nA=V.arquivo.reduce((a,s)=>a+s.videos.length,0);
  let body='';
- if(vdF==='shows')body=sh.filter(s=>s.sets.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.sets,s)).join('');
- if(vdF==='musicas')body=sh.filter(s=>s.musicas.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.musicas,s)).join('')+grp('Outras músicas (show não identificado)',V.avulsas);
+ if(vdF==='shows')body=sh.filter(s=>s.sets.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.sets,s,'show')).join('');
+ if(vdF==='musicas')body=sh.filter(s=>s.musicas.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.musicas,s,'show')).join('')+grp('Outras músicas (show não identificado)',V.avulsas);
  if(vdF==='outros')body=grp('Sessões, jams e ensaios',V.outros);
  if(vdF==='arq'){const bs=[...new Set(V.arquivo.map(a=>a.banda||LBB))];const A=V.arquivo.filter(a=>!vdB||(a.banda||LBB)===vdB);let yr='';
   body=`<p class="meta">Shows antigos da Lorenzo Blues Band e da BR61 (nome da banda antes), reunidos de vários canais do YouTube. Toque no flyer para ver grande.</p><div class="acts">${['',...bs].map(b=>`<button type="button" class="btn sm ${vdB===b?'':'ghost'}" data-vdb="${esc(b)}">${b?esc(b):'Todas'} (${V.arquivo.filter(a=>!b||(a.banda||LBB)===b).reduce((n,a)=>n+a.videos.length,0)})</button>`).join('')}</div>`+
-  A.map(a=>{const y=(a.data||'').slice(0,4),hy=y!==yr?`<h2 class="vyear">${y}</h2>`:'';yr=y;return hy+grp(`${esc(fmtA(a.data))} · ${esc(a.casa)} <span class="tag">${esc(a.banda||LBB)}</span>`,a.videos,a)}).join('')}
+  A.map(a=>{const y=(a.data||'').slice(0,4),hy=y!==yr?`<h2 class="vyear">${y}</h2>`:'';yr=y;return hy+grp(`${esc(fmtA(a.data))} · ${esc(a.casa)} <span class="tag">${esc(a.banda||LBB)}</span>`,a.videos,a,'arq')}).join('')}
  if(vdF==='lixo')body=V.lixo.length?`<div class="scroll"><table class="stack"><tr><th>Vídeo</th><th>Estava em</th><th>Excluído</th><th></th></tr>${V.lixo.map(x=>`<tr><td>${esc(x.item.t)} <a class="meta" href="https://youtu.be/${esc(x.item.id)}" target="_blank" rel="noopener">YouTube ↗</a></td><td>${esc(GN[x.g])}${x.data?` · ${fmtA(x.data)} ${esc(x.casa)}`:''}</td><td>${fmt(x.e.d)} · ${esc(NOME[x.e.quem]||x.e.quem||'')}</td><td><button type="button" class="btn ghost sm" data-vres="${esc(x.item.id)}">Restaurar</button></td></tr>`).join('')}</table></div>`:'<p class="meta">Nenhum vídeo excluído.</p>';
- const mine=EV.filter(e=>e.t==='video').length;
+ const mine=EV.filter(e=>e.t==='video'||e.t==='vgrupo').length;
  const adm=VADM()?`<div class="acts"><button type="button" class="btn sm" id="vadd">+ Cadastrar vídeo</button><button type="button" class="btn sm ${vdEd?'':'ghost'}" id="vedt">${vdEd?'Concluir edição':'Editar / excluir'}</button>${V.lixo.length?`<button type="button" class="btn sm ${vdF==='lixo'?'':'ghost'}" data-vdf="lixo">Excluídos (${V.lixo.length})</button>`:''}${mine&&syncState!=='ok'?`<button type="button" class="btn ghost sm" id="vexp">Copiar alterações para o Claude</button>`:''}</div>
  ${mine&&syncState!=='ok'?'<p class="meta">Suas alterações estão salvas só neste aparelho até a sincronização do painel voltar. Para valerem para todos, use “Copiar alterações para o Claude” e cole no chat.</p>':''}`:'';
  $('#v-videos').innerHTML=`<div class="acts">${[['shows','Shows completos',nS],['musicas','Músicas por show',nM],['outros','Outras sessões',V.outros.length],['arq','Arquivo',nA]].map(([k,t,n])=>`<button type="button" class="btn sm ${vdF===k?'':'ghost'}" data-vdf="${k}">${t} (${n})</button>`).join('')}</div>${adm}
@@ -232,10 +243,11 @@ function drawVideos(){const V=vids(),sh=V.shows;if(!VADM())vdEd=false;
  if(!VADM())return;
  $('#vadd').onclick=()=>vidDlg();$('#vedt').onclick=()=>{vdEd=!vdEd;if(vdF==='lixo')vdF='shows';drawVideos()};
  $$('[data-ved]').forEach(b=>b.onclick=()=>vidDlg(b.dataset.ved));
+ $$('[data-vge]').forEach(b=>b.onclick=()=>grpDlg(b.dataset.vge,b.dataset.gd,b.dataset.gc));
  $$('[data-vdel]').forEach(b=>b.onclick=async()=>{if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Confirmar exclusão';b.classList.remove('ghost');return}
   await add({t:'video',op:'del',casa:'-',d:TODAY(),vid:b.dataset.vdel});drawVideos()});
  $$('[data-vres]').forEach(b=>b.onclick=async()=>{const x=V.lixo.find(z=>z.item.id===b.dataset.vres);await add({t:'video',op:'add',casa:'-',d:TODAY(),vid:x.item.id,titulo:x.item.t,dur:x.item.dur||'',g:x.g,data:x.data,sc:x.casa,banda:x.banda});if(V.lixo.length<=1)vdF='shows';drawVideos()});
- const ex=$('#vexp');if(ex)ex.onclick=()=>{const t='Alterações de vídeos do painel (aplicar no videos.json):\n'+JSON.stringify(EV.filter(e=>e.t==='video').map(({id,quem,v,...r})=>({...r,quem})));navigator.clipboard.writeText(t).then(()=>ex.textContent='Copiado: cole no chat com o Claude',()=>{ex.textContent='Não consegui copiar'})}}
+ const ex=$('#vexp');if(ex)ex.onclick=()=>{const t='Alterações de vídeos do painel (aplicar no videos.json):\n'+JSON.stringify(EV.filter(e=>e.t==='video'||e.t==='vgrupo').map(({id,quem,v,...r})=>({...r,quem})));navigator.clipboard.writeText(t).then(()=>ex.textContent='Copiado: cole no chat com o Claude',()=>{ex.textContent='Não consegui copiar'})}}
 const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'],MESF=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 function mesOf(t){t=(t||'').toLowerCase();for(let i=0;i<12;i++)if(new RegExp('\\b('+MESF[i]+'|'+MES[i]+')\\b').test(t))return i;const m=t.match(/\b\d{1,2}\/(\d{1,2})\b/);return m&&+m[1]>=1&&+m[1]<=12?+m[1]-1:-1}
 function drawAgenda(){const shows=EV.filter(e=>e.t==='show').sort((a,b)=>(a.data||'').localeCompare(b.data||''));const ind=EV.filter(e=>e.t==='indisp'&&e.data>=TODAY()).sort((a,b)=>a.data.localeCompare(b.data));
