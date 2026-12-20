@@ -344,6 +344,6 @@ $('#dclose').addEventListener('click',()=>$('#dlg').close());
 $('#dcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#dout').value);$('#dmsg').textContent='Copiado. Cole no chat com o Claude.'}catch(err){$('#dout').select();$('#dmsg').textContent='Selecionei o texto: copie manualmente.'}});
 resume().then(d=>{if(d){D=d;start()}});
 </script>
-<script src="extra.js"></script>
+<script src="extra.js?v=202612202010"></script>
 </body>
 </html>
