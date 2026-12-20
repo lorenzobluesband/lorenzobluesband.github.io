@@ -169,6 +169,9 @@ function drawContatos(){const L=casas.filter(c=>evOf(c.id).length).map(c=>{const
    Grupos: shows (sets/musicas), outros, avulsas e arquivo (shows antigos da LBB e da BR61, com flyer). */
 let vdF='shows',vdEd=false,vdB='';
 const VADM=()=>user==='lorenzo',LBB='Lorenzo Blues Band';
+/* integrantes (para acrescentar alguém, é só pôr na lista) */
+const MEMB=[['lorenzo','Marcell'],['thiago','Thiago'],['levy','Levy'],['cesar','Cesar'],['rui','Rui'],['alanj','Alan James'],['felipe','Felipe'],['adriano','Adriano'],['alanf','Alan Fontenele']];
+const formTxt=s=>{const l=(s.mus||[]).map(k=>(MEMB.find(m=>m[0]===k)||[k,k])[1]);if(s.mus_outros)l.push(s.mus_outros);return l.length?'Formação: '+l.join(', '):''};
 const ytId=s=>{s=(s||'').trim();const m=s.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:''};
 const GRP=g=>g==='sets'||g==='musicas'||g==='arq';
 const vkey=(g,s)=>GRP(g)?g+'|'+s.data+'|'+s.casa:g;
@@ -178,7 +181,7 @@ function vids(){const B=D.videos||{};const V={atualizado:B.atualizado,shows:(B.s
  const lists=()=>[['outros',null,V.outros],['avulsas',null,V.avulsas],...V.shows.flatMap(s=>[['sets',s,s.sets],['musicas',s,s.musicas]]),...V.arquivo.map(a=>['arq',a,a.videos])];
  const find=id=>{for(const [g,s,l] of lists()){const i=l.findIndex(x=>x.id===id);if(i>=0)return{g,s,l,i}}return null};
  EV.filter(e=>e.t==='video'||e.t==='vgrupo').sort((a,b)=>(a.v||0)-(b.v||0)).forEach(e=>{
-  if(e.t==='vgrupo'){const s=(e.k==='arq'?V.arquivo:V.shows).find(x=>x.data===e.data&&x.casa===e.sc);if(s){if(e.nd)s.data=e.nd;if(e.nc)s.casa=e.nc;if(e.nb&&e.k==='arq')s.banda=e.nb;if(e.nn!=null)s.nota=e.nn}return}
+  if(e.t==='vgrupo'){const s=(e.k==='arq'?V.arquivo:V.shows).find(x=>x.data===e.data&&x.casa===e.sc);if(s){if(e.nd)s.data=e.nd;if(e.nc)s.casa=e.nc;if(e.nb&&e.k==='arq')s.banda=e.nb;if(e.nn!=null)s.nota=e.nn;if(e.nm)s.mus=e.nm;if(e.no!=null)s.mus_outros=e.no}return}
   const f=find(e.vid);
   if(e.op==='del'){if(f){lixo[e.vid]={e,item:f.l[f.i],g:f.g,data:f.s&&f.s.data,casa:f.s&&f.s.casa,banda:f.s&&f.s.banda};f.l.splice(f.i,1)}return}
   if(e.op!=='add')return;delete lixo[e.vid];const it={t:e.titulo||'Vídeo',id:e.vid,dur:e.dur||''};if(f&&f.l[f.i].c)it.c=f.l[f.i].c;let s=null,l;
@@ -215,13 +218,16 @@ function grpDlg(k,data,casa){const V=vids(),s=(k==='arq'?V.arquivo:V.shows).find
  dlg('Editar show',`<label>Data<input id="gd" value="${esc(s.data)}" placeholder="AAAA-MM-DD"></label><p class="meta">Formato AAAA-MM-DD. Sem o dia exato, use xx (ex.: 2019-05-xx); só o ano: 2019-zz.</p>
  <label>Casa / evento / nome da sessão<input id="gc" value="${esc(s.casa)}"></label>
  ${k==='arq'?`<label>Banda<select id="gb">${[LBB,'BR61'].map(b=>`<option${(s.banda||LBB)===b?' selected':''}>${b}</option>`).join('')}</select></label>`:''}
- <label>Nota (formação, participações, observações)<textarea id="gn" rows="3">${esc(s.nota||'')}</textarea></label>
+ <fieldset class="gmus"><legend>Quem tocou</legend>${MEMB.map(([k,n])=>`<label><input type="checkbox" value="${k}"${(s.mus||[]).includes(k)?' checked':''}> ${n}</label>`).join('')}</fieldset>
+ <label>Outros participantes (separe por vírgula)<input id="go" value="${esc(s.mus_outros||'')}" placeholder="ex.: Wlad Pinto (baixo), Maurício Sahady (canja)"></label>
+ <label>Nota (participações, observações)<textarea id="gn" rows="3">${esc(s.nota||'')}</textarea></label>
  <p class="meta" id="gmsg"></p><div class="acts"><button class="btn" id="gok" type="button">Salvar</button></div>`);
  $('#gok').onclick=async()=>{const nd=$('#gd').value.trim(),nc=$('#gc').value.trim();if(!/^\d{4}-(\d\d|xx|yy|zz)(-(\d\d|xx))?$/.test(nd)||!nc){$('#gmsg').textContent='Confira a data (AAAA-MM-DD) e o nome.';return}
-  const e={t:'vgrupo',k,casa:'-',d:TODAY(),data:s.data,sc:s.casa,nd,nc,nn:$('#gn').value.trim()};if(k==='arq')e.nb=$('#gb').value;closeDlg();await add(e);drawVideos()}}
+  const e={t:'vgrupo',k,casa:'-',d:TODAY(),data:s.data,sc:s.casa,nd,nc,nn:$('#gn').value.trim(),nm:[...document.querySelectorAll('.gmus input:checked')].map(i=>i.value),no:$('#go').value.trim()};if(k==='arq')e.nb=$('#gb').value;closeDlg();await add(e);drawVideos()}}
 function drawVideos(){const V=vids(),sh=V.shows;if(!VADM())vdEd=false;
  const ged=(s,k)=>vdEd&&s?`<button type="button" class="btn ghost sm" data-vge="${k}" data-gd="${esc(s.data)}" data-gc="${esc(s.casa)}">Editar show</button>`:'';
- const grp=(h,l,s,k)=>l.length?`<div class="vgrp">${s&&s.flyer?`<div class="vgh">${fly(s)}<div><h3>${h}</h3>${s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}</div></div>`:`<h3>${h}</h3>${s&&s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}`}<div class="vgrid">${l.map(vcard).join('')}</div></div>`:'';
+ const fm=s=>s&&formTxt(s)?`<p class="meta">${esc(formTxt(s))}</p>`:'';
+ const grp=(h,l,s,k)=>l.length?`<div class="vgrp">${s&&s.flyer?`<div class="vgh">${fly(s)}<div><h3>${h}</h3>${fm(s)}${s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}</div></div>`:`<h3>${h}</h3>${fm(s)}${s&&s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}`}<div class="vgrid">${l.map(vcard).join('')}</div></div>`:'';
  const nS=sh.reduce((a,s)=>a+s.sets.length,0),nM=sh.reduce((a,s)=>a+s.musicas.length,0)+V.avulsas.length,nA=V.arquivo.reduce((a,s)=>a+s.videos.length,0);
  let body='';
  if(vdF==='shows')body=sh.filter(s=>s.sets.length).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.sets,s,'show')).join('');
