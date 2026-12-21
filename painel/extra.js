@@ -181,35 +181,37 @@ const keyN=n=>{const c=cleanN(n),b=MEMB.find(m=>m[1].toLowerCase()===c.toLowerCa
 const outItems=s=>(s.mus_outros||'').split(',').map(x=>x.trim()).filter(x=>cleanN(x));
 const memSet=s=>new Set([...(s.mus||[]),...outItems(s).map(keyN)]);
 const memLabel=k=>k.startsWith('x:')?k.slice(2):(MEMB.find(m=>m[0]===k)||[k,k])[1];
-function membros(V){const ex=new Map();[...V.shows,...V.arquivo].forEach(s=>memSet(s).forEach(k=>{if(k.startsWith('x:')&&!ex.has(k.toLowerCase()))ex.set(k.toLowerCase(),k)}));
+function membros(V){const ex=new Map();[...V.shows,...V.arquivo,...V.sessoes].forEach(s=>memSet(s).forEach(k=>{if(k.startsWith('x:')&&!ex.has(k.toLowerCase()))ex.set(k.toLowerCase(),k)}));
  return[...MEMB,...[...ex.values()].sort((a,b)=>a.localeCompare(b)).map(k=>[k,k.slice(2)])]}
 const formTxt=s=>{const l=(s.mus||[]).map(memLabel),low=l.map(x=>x.toLowerCase());outItems(s).forEach(x=>{if(!low.includes(cleanN(x).toLowerCase()))l.push(x)});return l.length?'Formação: '+l.join(', '):''};
 const ytId=s=>{s=(s||'').trim();const m=s.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:''};
-const GRP=g=>g==='sets'||g==='musicas'||g==='arq';
+const GRP=g=>g==='sets'||g==='musicas'||g==='arq'||g==='ses';
+const POOL=(V,g)=>g==='arq'?V.arquivo:g==='ses'?V.sessoes:V.shows,VL=g=>g==='arq'||g==='ses'?'videos':g;
 const vkey=(g,s)=>GRP(g)?g+'|'+s.data+'|'+s.casa:g;
 const MS=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const fmtA=x=>{const [y,m,dd]=(x||'').split('-');if(!/^\d\d$/.test(m||''))return y||'';const mm=MS[+m-1]||'';return /^\d\d$/.test(dd||'')?`${dd}/${m}/${y}`:`${mm}/${y}`};
-function vids(){const B=D.videos||{};const V={atualizado:B.atualizado,shows:(B.shows||[]).map(s=>({...s,sets:[...(s.sets||[])],musicas:[...(s.musicas||[])]})),outros:[...(B.outros||[])],avulsas:[...(B.avulsas||[])],arquivo:(B.arquivo||[]).map(a=>({...a,videos:[...(a.videos||[])]}))},lixo={};
- const lists=()=>[['outros',null,V.outros],['avulsas',null,V.avulsas],...V.shows.flatMap(s=>[['sets',s,s.sets],['musicas',s,s.musicas]]),...V.arquivo.map(a=>['arq',a,a.videos])];
+function vids(){const B=D.videos||{};const V={atualizado:B.atualizado,shows:(B.shows||[]).map(s=>({...s,sets:[...(s.sets||[])],musicas:[...(s.musicas||[])]})),outros:[...(B.outros||[])],avulsas:[...(B.avulsas||[])],arquivo:(B.arquivo||[]).map(a=>({...a,videos:[...(a.videos||[])]})),sessoes:(B.sessoes||[]).map(a=>({...a,videos:[...(a.videos||[])]}))},lixo={};
+ const lists=()=>[['outros',null,V.outros],['avulsas',null,V.avulsas],...V.shows.flatMap(s=>[['sets',s,s.sets],['musicas',s,s.musicas]]),...V.arquivo.map(a=>['arq',a,a.videos]),...V.sessoes.map(a=>['ses',a,a.videos])];
  const find=id=>{for(const [g,s,l] of lists()){const i=l.findIndex(x=>x.id===id);if(i>=0)return{g,s,l,i}}return null};
  EV.filter(e=>e.t==='video'||e.t==='vgrupo').sort((a,b)=>(a.v||0)-(b.v||0)).forEach(e=>{
-  if(e.t==='vgrupo'){const s=(e.k==='arq'?V.arquivo:V.shows).find(x=>x.data===e.data&&x.casa===e.sc);if(s){if(e.nd)s.data=e.nd;if(e.nc)s.casa=e.nc;if(e.nb&&e.k==='arq')s.banda=e.nb;if(e.nn!=null)s.nota=e.nn;if(e.nm)s.mus=e.nm;if(e.no!=null)s.mus_outros=e.no}return}
+  if(e.t==='vgrupo'){const s=POOL(V,e.k).find(x=>x.data===e.data&&x.casa===e.sc);if(s){if(e.nd)s.data=e.nd;if(e.nc)s.casa=e.nc;if(e.nb&&e.k==='arq')s.banda=e.nb;if(e.nn!=null)s.nota=e.nn;if(e.nm)s.mus=e.nm;if(e.no!=null)s.mus_outros=e.no}return}
   const f=find(e.vid);
   if(e.op==='del'){if(f){lixo[e.vid]={e,item:f.l[f.i],g:f.g,data:f.s&&f.s.data,casa:f.s&&f.s.casa,banda:f.s&&f.s.banda};f.l.splice(f.i,1)}return}
   if(e.op!=='add')return;delete lixo[e.vid];const it={t:e.titulo||'Vídeo',id:e.vid,dur:e.dur||''};if(f&&f.l[f.i].c)it.c=f.l[f.i].c;let s=null,l;
   if(e.g==='arq'){s=V.arquivo.find(x=>x.data===e.data&&x.casa===e.sc);if(!s){s={banda:e.banda||LBB,data:e.data,casa:e.sc,videos:[]};V.arquivo.push(s)}l=s.videos}
+  else if(e.g==='ses'){s=V.sessoes.find(x=>x.data===e.data&&x.casa===e.sc);if(!s){s={data:e.data,casa:e.sc,videos:[]};V.sessoes.push(s)}l=s.videos}
   else if(e.g==='sets'||e.g==='musicas'){s=V.shows.find(x=>x.data===e.data&&x.casa===e.sc);if(!s){s={data:e.data,casa:e.sc,sets:[],musicas:[]};V.shows.push(s)}l=s[e.g]}else l=V[e.g==='avulsas'?'avulsas':'outros'];
   if(f&&vkey(f.g,f.s)===vkey(e.g,s||{})){f.l[f.i]=it;return}
   if(f)f.l.splice(f.i,1);GRP(e.g)?l.push(it):l.unshift(it)});
  const byD=(a,b)=>(b.data||'').localeCompare(a.data||'');
- V.shows=V.shows.filter(s=>s.sets.length||s.musicas.length).sort(byD);V.arquivo=V.arquivo.filter(a=>a.videos.length).sort(byD);
+ V.shows=V.shows.filter(s=>s.sets.length||s.musicas.length).sort(byD);V.arquivo=V.arquivo.filter(a=>a.videos.length).sort(byD);V.sessoes=V.sessoes.filter(a=>a.videos.length).sort(byD);
  V.lixo=Object.values(lixo).sort((a,b)=>(b.e.v||0)-(a.e.v||0));V.where={};lists().forEach(([g,s,l])=>l.forEach(x=>V.where[x.id]={g,data:s&&s.data,casa:s&&s.casa,banda:s&&s.banda}));return V}
 const vcard=v=>`<div class="vid"><button type="button" class="vthumb" data-yt="${esc(v.id)}" aria-label="Tocar ${esc(v.t)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span>${v.dur?`<span class="dur">${esc(v.dur)}</span>`:''}</button><div class="vt">${esc(v.t)} <a href="https://youtu.be/${esc(v.id)}" target="_blank" rel="noopener" class="meta">YouTube ↗</a>${v.c?`<div class="meta">canal: ${esc(v.c)}</div>`:''}</div>${vdEd?`<div class="acts vadm"><button type="button" class="btn ghost sm" data-ved="${esc(v.id)}">Editar</button><button type="button" class="btn ghost sm" data-vdel="${esc(v.id)}">Excluir</button></div>`:''}</div>`;
 const fly=s=>s.flyer?`<button type="button" class="vfly" data-fly="${esc(s.flyer)}" data-flt="${esc(fmtA(s.data)+' · '+s.casa)}" aria-label="Ver flyer"><img src="${esc(s.flyer)}" alt="Flyer" loading="lazy"></button>`:'';
-const GN={sets:'Show completo (set inteiro)',musicas:'Música de um show',outros:'Outras sessões (jam, ensaio)',avulsas:'Música sem show identificado',arq:'Arquivo (shows antigos, LBB ou BR61)'};
+const GN={sets:'Show completo (set inteiro)',musicas:'Música de um show',ses:'Outras sessões (jam, ensaio, canja)',avulsas:'Música sem show identificado',arq:'Arquivo (shows antigos, LBB ou BR61)'};
 function vidDlg(id){const V=vids(),w=id&&V.where[id];
- const pool=g=>g==='arq'?V.arquivo:V.shows,cur=w?(GRP(w.g)?pool(w.g).find(s=>s.data===w.data&&s.casa===w.casa)[w.g==='arq'?'videos':w.g]:V[w.g]).find(x=>x.id===id):null;
- const g0=w?w.g:vdF==='arq'?'arq':vdF==='outros'?'outros':vdF==='musicas'?'musicas':'sets';
+ const pool=g=>POOL(V,g),cur=w?(GRP(w.g)?pool(w.g).find(s=>s.data===w.data&&s.casa===w.casa)[VL(w.g)]:V[w.g]).find(x=>x.id===id):null;
+ const g0=w?w.g:vdF==='arq'?'arq':vdF==='outros'?'ses':vdF==='musicas'?'musicas':'sets';
  dlg(id?'Editar vídeo':'Cadastrar vídeo',`<label>Link do YouTube<input id="vu" value="${id?'https://youtu.be/'+esc(id):''}" placeholder="https://youtu.be/…"${id?' disabled':''}></label>
  <label>Título<input id="vtt" value="${esc(cur?cur.t:'')}" placeholder="ex.: Set 1, ou nome da música"></label>
  <label>Duração (opcional)<input id="vdu" value="${esc(cur?cur.dur:'')}" placeholder="ex.: 4:35 ou 1:02:10"></label>
@@ -217,7 +219,7 @@ function vidDlg(id){const V=vids(),w=id&&V.where[id];
  <div id="vshw"><label>Show<select id="vsh"></select></label>
  <div id="vnew" class="acts"><label>Data<input type="date" id="vnd"></label><label>Casa / evento<input id="vnc" placeholder="ex.: Bistrô do Mato"></label><label id="vbl">Banda<select id="vnb"><option>${LBB}</option><option>BR61</option></select></label></div></div>
  <p class="meta" id="vmsg"></p><div class="acts"><button class="btn" id="vok" type="button">Salvar</button></div>`);
- const fill=()=>{const g=$('#vg').value,P=pool(g);$('#vsh').innerHTML=P.map(s=>`<option value="${esc(s.data+'|'+s.casa)}"${w&&w.g===g&&w.data===s.data&&w.casa===s.casa?' selected':''}>${fmtA(s.data)} · ${esc(s.casa)}${s.banda&&s.banda!==LBB?' ('+esc(s.banda)+')':''}</option>`).join('')+'<option value="+">Novo show…</option>'};
+ const fill=()=>{const g=$('#vg').value,P=pool(g);$('#vsh').innerHTML=P.map(s=>`<option value="${esc(s.data+'|'+s.casa)}"${w&&w.g===g&&w.data===s.data&&w.casa===s.casa?' selected':''}>${fmtA(s.data)} · ${esc(s.casa)}${s.banda&&s.banda!==LBB?' ('+esc(s.banda)+')':''}</option>`).join('')+`<option value="+">${g==='ses'?'Nova sessão…':'Novo show…'}</option>`};
  const upd=()=>{const g=$('#vg').value,sh=GRP(g);$('#vshw').style.display=sh?'':'none';$('#vnew').style.display=sh&&$('#vsh').value==='+'?'':'none';$('#vbl').style.display=g==='arq'?'':'none'};
  $('#vg').onchange=()=>{fill();upd()};$('#vsh').onchange=upd;fill();upd();
  $('#vu').onchange=async()=>{const y=ytId($('#vu').value);$('#vmsg').textContent=y?(V.where[y]?'Esse vídeo já está no catálogo: salvar vai movê-lo/atualizá-lo.':''):'Link não reconhecido.';
@@ -225,9 +227,9 @@ function vidDlg(id){const V=vids(),w=id&&V.where[id];
  $('#vok').onclick=async()=>{const y=id||ytId($('#vu').value);if(!y){$('#vmsg').textContent='Cole um link do YouTube válido.';return}
   const g=$('#vg').value,e={t:'video',op:'add',casa:'-',d:TODAY(),vid:y,titulo:$('#vtt').value.trim()||'Vídeo',dur:$('#vdu').value.trim(),g};
   if(GRP(g)){if($('#vsh').value==='+'){e.data=$('#vnd').value;e.sc=$('#vnc').value.trim();if(g==='arq')e.banda=$('#vnb').value;if(!e.data||!e.sc){$('#vmsg').textContent='Preencha data e casa do show novo.';return}}else[e.data,e.sc]=$('#vsh').value.split('|')}
-  closeDlg();await add(e);vdF=g==='avulsas'?'musicas':g==='sets'?'shows':g;drawVideos()}}
-function grpDlg(k,data,casa){const V=vids(),s=(k==='arq'?V.arquivo:V.shows).find(x=>x.data===data&&x.casa===casa);if(!s)return;
- dlg('Editar show',`<label>Data<input id="gd" value="${esc(s.data)}" placeholder="AAAA-MM-DD"></label><p class="meta">Formato AAAA-MM-DD. Sem o dia exato, use xx (ex.: 2019-05-xx); só o ano: 2019-zz.</p>
+  closeDlg();await add(e);vdF=g==='avulsas'?'musicas':g==='sets'?'shows':g==='ses'?'outros':g;drawVideos()}}
+function grpDlg(k,data,casa){const V=vids(),s=POOL(V,k).find(x=>x.data===data&&x.casa===casa);if(!s)return;
+ dlg(k==='ses'?'Editar sessão':'Editar show',`<label>Data<input id="gd" value="${esc(s.data)}" placeholder="AAAA-MM-DD"></label><p class="meta">Formato AAAA-MM-DD. Sem o dia exato, use xx (ex.: 2019-05-xx); só o ano: 2019-zz.</p>
  <label>Casa / evento / nome da sessão<input id="gc" value="${esc(s.casa)}"></label>
  ${k==='arq'?`<label>Banda<select id="gb">${[LBB,'BR61'].map(b=>`<option${(s.banda||LBB)===b?' selected':''}>${b}</option>`).join('')}</select></label>`:''}
  <fieldset class="gmus"><legend>Quem tocou</legend>${membros(V).map(([k,n])=>`<label><input type="checkbox" value="${esc(k)}"${memSet(s).has(k)?' checked':''}> ${esc(n)}</label>`).join('')}</fieldset>
@@ -237,23 +239,23 @@ function grpDlg(k,data,casa){const V=vids(),s=(k==='arq'?V.arquivo:V.shows).find
  $('#gok').onclick=async()=>{const nd=$('#gd').value.trim(),nc=$('#gc').value.trim();if(!/^\d{4}-(\d\d|xx|yy|zz)(-(\d\d|xx))?$/.test(nd)||!nc){$('#gmsg').textContent='Confira a data (AAAA-MM-DD) e o nome.';return}
   const e={t:'vgrupo',k,casa:'-',d:TODAY(),data:s.data,sc:s.casa,nd,nc,nn:$('#gn').value.trim(),nm:[...document.querySelectorAll('.gmus input:checked')].map(i=>i.value),no:''};
   {const chk=new Set(e.nm),unchk=new Set([...document.querySelectorAll('.gmus input:not(:checked)')].map(i=>i.value));e.no=$('#go').value.split(',').map(x=>x.trim()).filter(x=>cleanN(x)&&!unchk.has(keyN(x))).join(', ')}if(k==='arq')e.nb=$('#gb').value;closeDlg();await add(e);drawVideos()}}
-function vfBar(V){const G=[...V.shows,...V.arquivo],cnt={};G.forEach(s=>{const l=locOf(s.casa);cnt[l]=(cnt[l]||0)+1});
+function vfBar(V){const G=[...V.shows,...V.arquivo,...V.sessoes],cnt={};G.forEach(s=>{const l=locOf(s.casa);cnt[l]=(cnt[l]||0)+1});
  const locs=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b)),ys=[...new Set(G.map(s=>(s.data||'').slice(0,4)).filter(Boolean))].sort();
  const n=G.filter(okG).length,on=vfOn(),opt=(sel)=>'<option value="">—</option>'+ys.map(y=>`<option${sel===y?' selected':''}>${y}</option>`).join('');
- return`<details class="vfil" id="vfil"${VF.open||on?' open':''}><summary>Filtros${on?` · ${n} de ${G.length} shows`:''}</summary>
+ return`<details class="vfil" id="vfil"${VF.open||on?' open':''}><summary>Filtros${on?` · ${n} de ${G.length} shows e sessões`:''}</summary>
  <div class="vfr"><b>Período</b> de <select id="vfde">${opt(VF.de)}</select> até <select id="vfate">${opt(VF.ate)}</select></div>
  <div class="vfr"><b>Integrantes</b> <span class="meta">(shows em que todos os marcados tocaram; só conta show com formação preenchida)</span><div class="vfc">${membros(V).map(([k,t])=>`<label><input type="checkbox" data-vfm value="${esc(k)}"${VF.mus.has(k)?' checked':''}> ${esc(t)}</label>`).join('')}</div></div>
  <div class="vfr"><b>Local</b><div class="vfc">${locs.map(l=>`<label><input type="checkbox" data-vfl value="${esc(l)}"${VF.loc.has(l)?' checked':''}> ${esc(l)} <small class="meta">(${cnt[l]})</small></label>`).join('')}</div></div>
  ${on?'<button type="button" class="btn ghost sm" id="vfclr">Limpar filtros</button>':''}</details>`}
 function drawVideos(){const V=vids(),sh=V.shows;if(!VADM())vdEd=false;
- const ged=(s,k)=>vdEd&&s?`<button type="button" class="btn ghost sm" data-vge="${k}" data-gd="${esc(s.data)}" data-gc="${esc(s.casa)}">Editar show</button>`:'';
+ const ged=(s,k)=>vdEd&&s?`<button type="button" class="btn ghost sm" data-vge="${k}" data-gd="${esc(s.data)}" data-gc="${esc(s.casa)}">${k==='ses'?'Editar sessão':'Editar show'}</button>`:'';
  const fm=s=>s&&formTxt(s)?`<p class="meta">${esc(formTxt(s))}</p>`:'';
  const grp=(h,l,s,k)=>l.length?`<div class="vgrp">${s&&s.flyer?`<div class="vgh">${fly(s)}<div><h3>${h}</h3>${fm(s)}${s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}</div></div>`:`<h3>${h}</h3>${fm(s)}${s&&s.nota?`<p class="meta">${esc(s.nota)}</p>`:''}${ged(s,k)}`}<div class="vgrid">${l.map(vcard).join('')}</div></div>`:'';
  const nS=sh.reduce((a,s)=>a+s.sets.length,0),nM=sh.reduce((a,s)=>a+s.musicas.length,0)+V.avulsas.length,nA=V.arquivo.reduce((a,s)=>a+s.videos.length,0);
  let body='';
  if(vdF==='shows')body=sh.filter(s=>s.sets.length&&okG(s)).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.sets,s,'show')).join('');
  if(vdF==='musicas')body=sh.filter(s=>s.musicas.length&&okG(s)).map(s=>grp(`${fmt(s.data)} · ${esc(s.casa)}`,s.musicas,s,'show')).join('')+(vfOn()?'':grp('Outras músicas (show não identificado)',V.avulsas));
- if(vdF==='outros')body=vfOn()?'<p class="meta">Os filtros não valem para “Outras sessões” (esses vídeos não têm local nem formação cadastrados).</p>':grp('Sessões, jams e ensaios',V.outros);
+ if(vdF==='outros')body=V.sessoes.filter(okG).map(a=>grp(`${esc(fmtA(a.data))} · ${esc(a.casa)}`,a.videos,a,'ses')).join('')+(vfOn()?'':grp('Sessões sem data',V.outros));
  if(vdF==='arq'){const bs=[...new Set(V.arquivo.map(a=>a.banda||LBB))];const A=V.arquivo.filter(a=>(!vdB||(a.banda||LBB)===vdB)&&okG(a));let yr='';
   body=`<p class="meta">Shows antigos da Lorenzo Blues Band e da BR61 (nome da banda antes), reunidos de vários canais do YouTube. Toque no flyer para ver grande.</p><div class="acts">${['',...bs].map(b=>`<button type="button" class="btn sm ${vdB===b?'':'ghost'}" data-vdb="${esc(b)}">${b?esc(b):'Todas'} (${V.arquivo.filter(a=>!b||(a.banda||LBB)===b).reduce((n,a)=>n+a.videos.length,0)})</button>`).join('')}</div>`+
   A.map(a=>{const y=(a.data||'').slice(0,4),hy=y!==yr?`<h2 class="vyear">${y}</h2>`:'';yr=y;return hy+grp(`${esc(fmtA(a.data))} · ${esc(a.casa)} <span class="tag">${esc(a.banda||LBB)}</span>`,a.videos,a,'arq')}).join('')}
@@ -261,7 +263,7 @@ function drawVideos(){const V=vids(),sh=V.shows;if(!VADM())vdEd=false;
  const mine=EV.filter(e=>e.t==='video'||e.t==='vgrupo').length;
  const adm=VADM()?`<div class="acts"><button type="button" class="btn sm" id="vadd">+ Cadastrar vídeo</button><button type="button" class="btn sm ${vdEd?'':'ghost'}" id="vedt">${vdEd?'Concluir edição':'Editar / excluir'}</button>${V.lixo.length?`<button type="button" class="btn sm ${vdF==='lixo'?'':'ghost'}" data-vdf="lixo">Excluídos (${V.lixo.length})</button>`:''}${mine&&syncState!=='ok'?`<button type="button" class="btn ghost sm" id="vexp">Copiar alterações para o Claude</button>`:''}</div>
  ${mine&&syncState!=='ok'?'<p class="meta">Suas alterações estão salvas só neste aparelho até a sincronização do painel voltar. Para valerem para todos, use “Copiar alterações para o Claude” e cole no chat.</p>':''}`:'';
- $('#v-videos').innerHTML=`<div class="acts">${[['shows','Shows completos',nS],['musicas','Músicas por show',nM],['outros','Outras sessões',V.outros.length],['arq','Arquivo',nA]].map(([k,t,n])=>`<button type="button" class="btn sm ${vdF===k?'':'ghost'}" data-vdf="${k}">${t} (${n})</button>`).join('')}</div>${vdF==='lixo'?'':vfBar(V)}${adm}
+ $('#v-videos').innerHTML=`<div class="acts">${[['shows','Shows completos',nS],['musicas','Músicas por show',nM],['outros','Outras sessões',V.outros.length+V.sessoes.reduce((a,s)=>a+s.videos.length,0)],['arq','Arquivo',nA]].map(([k,t,n])=>`<button type="button" class="btn sm ${vdF===k?'':'ghost'}" data-vdf="${k}">${t} (${n})</button>`).join('')}</div>${vdF==='lixo'?'':vfBar(V)}${adm}
  ${vdF==='arq'?'':`<p class="meta">Vídeos do canal no YouTube (não listados), do mais recente para o mais antigo. Toque na capa para assistir aqui. Atualizado em ${fmt(V.atualizado||'')}.</p>`}${body||'<p class="meta">Nenhum vídeo.</p>'}`;
  $$('[data-vdf]').forEach(b=>b.onclick=()=>{vdF=b.dataset.vdf;drawVideos()});
  const vf=$('#vfil');if(vf){vf.ontoggle=()=>{VF.open=vf.open};vf.querySelectorAll('input[data-vfl]').forEach(i=>i.onchange=()=>{VF.loc[i.checked?'add':'delete'](i.value);drawVideos()});vf.querySelectorAll('input[data-vfm]').forEach(i=>i.onchange=()=>{VF.mus[i.checked?'add':'delete'](i.value);drawVideos()});
