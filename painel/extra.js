@@ -171,11 +171,19 @@ let vdF='shows',vdEd=false,vdB='',VF={loc:new Set(),de:'',ate:'',mus:new Set(),o
 /* local normalizado: 'Duck Walk Pub, Praça da Bandeira' -> 'Duck Walk Pub' */
 const locOf=c=>{c=c||'';if(/^(Outros vídeos|Gravações|Clipe)/.test(c))return'Sem local definido';if(/^Arena Carioca/.test(c))return'Arena Carioca Chacrinha';return c.split(/,| \(|:/)[0].trim()};
 const vfOn=()=>VF.loc.size||VF.de||VF.ate||VF.mus.size;
-const okG=s=>{const y=(s.data||'').slice(0,4);return(!VF.loc.size||VF.loc.has(locOf(s.casa)))&&(!VF.de||y>=VF.de)&&(!VF.ate||y<=VF.ate)&&[...VF.mus].every(k=>(s.mus||[]).includes(k))};
+const okG=s=>{const y=(s.data||'').slice(0,4);return(!VF.loc.size||VF.loc.has(locOf(s.casa)))&&(!VF.de||y>=VF.de)&&(!VF.ate||y<=VF.ate)&&[...VF.mus].every(k=>memSet(s).has(k))};
 const VADM=()=>user==='lorenzo',LBB='Lorenzo Blues Band';
 /* integrantes (para acrescentar alguém, é só pôr na lista) */
 const MEMB=[['lorenzo','Marcell'],['thiago','Thiago'],['levy','Levy'],['cesar','Cesar'],['rui','Rui'],['alanj','Alan James'],['felipe','Felipe'],['adriano','Adriano'],['alanf','Alan Fontenele']];
-const formTxt=s=>{const l=(s.mus||[]).map(k=>(MEMB.find(m=>m[0]===k)||[k,k])[1]);if(s.mus_outros)l.push(s.mus_outros);return l.length?'Formação: '+l.join(', '):''};
+/* nomes digitados em "Outros participantes" viram integrantes disponíveis (chave x:Nome) em todos os shows */
+const cleanN=n=>(n||'').replace(/\([^)]*\)/g,'').trim();
+const keyN=n=>{const c=cleanN(n),b=MEMB.find(m=>m[1].toLowerCase()===c.toLowerCase());return b?b[0]:'x:'+c};
+const outItems=s=>(s.mus_outros||'').split(',').map(x=>x.trim()).filter(x=>cleanN(x));
+const memSet=s=>new Set([...(s.mus||[]),...outItems(s).map(keyN)]);
+const memLabel=k=>k.startsWith('x:')?k.slice(2):(MEMB.find(m=>m[0]===k)||[k,k])[1];
+function membros(V){const ex=new Map();[...V.shows,...V.arquivo].forEach(s=>memSet(s).forEach(k=>{if(k.startsWith('x:')&&!ex.has(k.toLowerCase()))ex.set(k.toLowerCase(),k)}));
+ return[...MEMB,...[...ex.values()].sort((a,b)=>a.localeCompare(b)).map(k=>[k,k.slice(2)])]}
+const formTxt=s=>{const l=(s.mus||[]).map(memLabel),low=l.map(x=>x.toLowerCase());outItems(s).forEach(x=>{if(!low.includes(cleanN(x).toLowerCase()))l.push(x)});return l.length?'Formação: '+l.join(', '):''};
 const ytId=s=>{s=(s||'').trim();const m=s.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:''};
 const GRP=g=>g==='sets'||g==='musicas'||g==='arq';
 const vkey=(g,s)=>GRP(g)?g+'|'+s.data+'|'+s.casa:g;
@@ -222,18 +230,19 @@ function grpDlg(k,data,casa){const V=vids(),s=(k==='arq'?V.arquivo:V.shows).find
  dlg('Editar show',`<label>Data<input id="gd" value="${esc(s.data)}" placeholder="AAAA-MM-DD"></label><p class="meta">Formato AAAA-MM-DD. Sem o dia exato, use xx (ex.: 2019-05-xx); só o ano: 2019-zz.</p>
  <label>Casa / evento / nome da sessão<input id="gc" value="${esc(s.casa)}"></label>
  ${k==='arq'?`<label>Banda<select id="gb">${[LBB,'BR61'].map(b=>`<option${(s.banda||LBB)===b?' selected':''}>${b}</option>`).join('')}</select></label>`:''}
- <fieldset class="gmus"><legend>Quem tocou</legend>${MEMB.map(([k,n])=>`<label><input type="checkbox" value="${k}"${(s.mus||[]).includes(k)?' checked':''}> ${n}</label>`).join('')}</fieldset>
- <label>Outros participantes (separe por vírgula)<input id="go" value="${esc(s.mus_outros||'')}" placeholder="ex.: Wlad Pinto (baixo), Maurício Sahady (canja)"></label>
+ <fieldset class="gmus"><legend>Quem tocou</legend>${membros(V).map(([k,n])=>`<label><input type="checkbox" value="${esc(k)}"${memSet(s).has(k)?' checked':''}> ${esc(n)}</label>`).join('')}</fieldset>
+ <label>Outros participantes (separe por vírgula)<input id="go" value="${esc(s.mus_outros||'')}" placeholder="ex.: Wlad Pinto (baixo), Maurício Sahady (canja)"></label><p class="meta">Quem você escrever aqui passa a aparecer como opção nos outros shows e no filtro.</p>
  <label>Nota (participações, observações)<textarea id="gn" rows="3">${esc(s.nota||'')}</textarea></label>
  <p class="meta" id="gmsg"></p><div class="acts"><button class="btn" id="gok" type="button">Salvar</button></div>`);
  $('#gok').onclick=async()=>{const nd=$('#gd').value.trim(),nc=$('#gc').value.trim();if(!/^\d{4}-(\d\d|xx|yy|zz)(-(\d\d|xx))?$/.test(nd)||!nc){$('#gmsg').textContent='Confira a data (AAAA-MM-DD) e o nome.';return}
-  const e={t:'vgrupo',k,casa:'-',d:TODAY(),data:s.data,sc:s.casa,nd,nc,nn:$('#gn').value.trim(),nm:[...document.querySelectorAll('.gmus input:checked')].map(i=>i.value),no:$('#go').value.trim()};if(k==='arq')e.nb=$('#gb').value;closeDlg();await add(e);drawVideos()}}
+  const e={t:'vgrupo',k,casa:'-',d:TODAY(),data:s.data,sc:s.casa,nd,nc,nn:$('#gn').value.trim(),nm:[...document.querySelectorAll('.gmus input:checked')].map(i=>i.value),no:''};
+  {const chk=new Set(e.nm),unchk=new Set([...document.querySelectorAll('.gmus input:not(:checked)')].map(i=>i.value));e.no=$('#go').value.split(',').map(x=>x.trim()).filter(x=>cleanN(x)&&!unchk.has(keyN(x))).join(', ')}if(k==='arq')e.nb=$('#gb').value;closeDlg();await add(e);drawVideos()}}
 function vfBar(V){const G=[...V.shows,...V.arquivo],cnt={};G.forEach(s=>{const l=locOf(s.casa);cnt[l]=(cnt[l]||0)+1});
  const locs=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b)),ys=[...new Set(G.map(s=>(s.data||'').slice(0,4)).filter(Boolean))].sort();
  const n=G.filter(okG).length,on=vfOn(),opt=(sel)=>'<option value="">—</option>'+ys.map(y=>`<option${sel===y?' selected':''}>${y}</option>`).join('');
  return`<details class="vfil" id="vfil"${VF.open||on?' open':''}><summary>Filtros${on?` · ${n} de ${G.length} shows`:''}</summary>
  <div class="vfr"><b>Período</b> de <select id="vfde">${opt(VF.de)}</select> até <select id="vfate">${opt(VF.ate)}</select></div>
- <div class="vfr"><b>Integrantes</b> <span class="meta">(shows em que todos os marcados tocaram; só conta show com formação preenchida)</span><div class="vfc">${MEMB.map(([k,t])=>`<label><input type="checkbox" data-vfm value="${k}"${VF.mus.has(k)?' checked':''}> ${t}</label>`).join('')}</div></div>
+ <div class="vfr"><b>Integrantes</b> <span class="meta">(shows em que todos os marcados tocaram; só conta show com formação preenchida)</span><div class="vfc">${membros(V).map(([k,t])=>`<label><input type="checkbox" data-vfm value="${esc(k)}"${VF.mus.has(k)?' checked':''}> ${esc(t)}</label>`).join('')}</div></div>
  <div class="vfr"><b>Local</b><div class="vfc">${locs.map(l=>`<label><input type="checkbox" data-vfl value="${esc(l)}"${VF.loc.has(l)?' checked':''}> ${esc(l)} <small class="meta">(${cnt[l]})</small></label>`).join('')}</div></div>
  ${on?'<button type="button" class="btn ghost sm" id="vfclr">Limpar filtros</button>':''}</details>`}
 function drawVideos(){const V=vids(),sh=V.shows;if(!VADM())vdEd=false;
