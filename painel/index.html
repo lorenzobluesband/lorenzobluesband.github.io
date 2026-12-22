@@ -346,8 +346,8 @@ $('#dn').addEventListener('input',upd);
 $('#dclose').addEventListener('click',()=>$('#dlg').close());
 $('#dcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#dout').value);$('#dmsg').textContent='Copiado. Cole no chat com o Claude.'}catch(err){$('#dout').select();$('#dmsg').textContent='Selecionei o texto: copie manualmente.'}});
 (function(){const m=location.hash.match(/^#convite=(.+)$/);if(!m)return;try{const o=JSON.parse(atob(decodeURIComponent(m[1])));const cv=JSON.parse(localStorage.getItem('lbb-conv')||'{}');cv[o.u]=o.e;localStorage.setItem('lbb-conv',JSON.stringify(cv));sessionStorage.removeItem('lbb-k');localStorage.removeItem('lbb-k');$('#lu').value=o.u;$('#lerr').textContent='Acesso preparado para '+o.u+'. Digite a senha que você recebeu.'}catch(x){}history.replaceState(null,'',location.pathname)})();
-resume().then(d=>{if(d){D=d;start()}});
+document.addEventListener('DOMContentLoaded',()=>resume().then(d=>{if(d){D=d;start()}})); /* só depois do extra.js carregado */
 </script>
-<script src="extra.js?v=202612220359"></script>
+<script src="extra.js?v=202612221239"></script>
 </body>
 </html>

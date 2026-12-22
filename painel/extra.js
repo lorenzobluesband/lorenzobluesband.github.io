@@ -51,22 +51,45 @@ async function push(tries=4){
   else syncState='erro'}
  catch(e){syncState='erro'}
  badge()}
+/* cadastros do Jarvis: arquivos novos em D.sync.entradas (pasta e/), cifrados com a chave de dados. O painel copia para os registros normais;
+   o id fixo impede duplicar e a versão mais nova (edição feita aqui) sempre vence. Só entram os tipos e campos abaixo. */
+const JVF={contato:['canal','com','txt','prox'],status:['val'],show:['local','data','hora','form','sit','txt','canal','prox'],nota:['show','txt'],indisp:['data','ate','txt']},JVX=new Set();
+const JVD=/^\d{4}-\d\d-\d\d$/,JVI=/^jv-\d{17}-[a-z0-9]{6}$/;
+function jvOk(e,id){const F=e&&JVF[e.t];if(!F||e.id!==id+(e.t==='status'?'-s':'')||e.via!=='jarvis'||!NOME[e.quem]||(e.t!=='indisp'&&e.quem!=='lorenzo')||typeof e.v!=='number'||e.v>Date.now()+36e5||!JVD.test(e.d))return null;
+ const o={id:e.id,t:e.t,d:e.d,casa:String(e.casa),quem:e.quem,por:'lorenzo',via:'jarvis',v:e.v};
+ for(const k of F){if(e[k]==null)continue;if(typeof e[k]!=='string'||e[k].length>2000)return null;o[k]=e[k]}
+ for(const k of['data','ate','prox'])if(o[k]&&!JVD.test(o[k]))return null;
+ if(o.casa!=='-'&&!casaOf(o))return null;if(o.hora&&!/^\d\d:\d\d$/.test(o.hora))return null;
+ if(o.t==='show'&&(!o.data||!SITS.includes(o.sit)))return null;if(o.t==='indisp'&&!o.data)return null;
+ if(o.t==='status'&&!STATUS.includes(o.val))return null;return o}
+async function inbox(){const R=D.sync&&D.sync.entradas;if(!R||!pullOk)return;const U='https://api.github.com/repos/'+R+'/git/',hd={Authorization:'Bearer '+D.sync.token,Accept:'application/vnd.github+json'};
+ const ler=async s=>{const r=await fetch(U+'blobs/'+s,{headers:hd});if(!r.ok)throw new Error('gh '+r.status);return dec(JSON.parse(atob((await r.json()).content.replace(/\n/g,''))))};
+ try{const r=await fetch(U+'trees/HEAD?recursive=1',{headers:hd,cache:'no-store'});if(!r.ok)return;
+  const L=((await r.json()).tree||[]).filter(x=>x.type==='blob'&&x.path.startsWith('e/')).map(x=>[x.path.slice(2),x.sha]).sort((a,b)=>a[0]<b[0]?-1:1),novos=[];
+  const cur=id=>novos.find(e=>e.id===id)||EV.find(e=>e.id===id);
+  for(const [n,s] of L){const id=n.replace(/\.x$/,'');if(!JVI.test(id)||JVX.has(n))continue;
+   try{if(n===id){if(cur(id)){JVX.add(n);continue}const j=await ler(s),l=j.id===id&&Array.isArray(j.evs)?j.evs.map(e=>jvOk(e,id)):[null];if(l.every(Boolean))novos.push(...l);else console.warn('entrada recusada',id);JVX.add(n)}
+    else{const c=cur(id);if(c&&!c.x){const j=await ler(s);if(j.desfaz===id)[id,id+'-s'].forEach(i=>{const e=cur(i);if(e&&!e.x&&e.v===j.v0){const k=novos.indexOf(e),m={...e,x:1,v:e.v+1};if(k>=0)novos[k]=m;else novos.push(m)}})}if(c)JVX.add(n)}}
+   catch(e){console.warn('entrada ilegível',id)}}
+  if(novos.length){see(novos);EV=merge(EV,novos)}}catch(e){}}
 async function load(){const R=await pull();EV=merge(D.eventos||[],local(),R);see(EV);applyStatus();badge();
+ const n=EV;await inbox();if(n!==EV){applyStatus();rerender()}
  if(pullOk&&unsent())push()} /* o que ficou só no aparelho (novo ou editado) sobe sozinho */
 /* a cada 2 min: busca, reenvia o que ficou pendente e redesenha se mudou (sem atrapalhar quem está digitando) */
 async function tick(){const antes=JSON.stringify(EV.map(e=>[e.id,e.v])),R=await pull();if(!pullOk){badge();return}
- EV=merge(EV,R);rebase();applyStatus();if(unsent())await push();badge();
+ EV=merge(EV,R);rebase();applyStatus();await inbox();applyStatus();if(unsent())await push();badge();
  if(antes!==JSON.stringify(EV.map(e=>[e.id,e.v]))&&!document.querySelector('dialog[open]')&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))rerender()}
 async function add(e){e.id=e.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6));e.quem=e.quem||user;
  const base=e.v?SEEN.get(e.id+'|'+e.v):null,cur=EV.find(x=>x.id===e.id);e={...e,v:Math.max(Date.now(),((cur&&cur.v)||0)+1)};
  if(base){const p=PEND.get(e.id);PEND.set(e.id,{base:p?p.base:base,e})}
  see([e]);EV=merge(EV,[e]);const l=await pull();if(pullOk){EV=merge(EV,l);rebase()}
  applyStatus();await push();rerender()}
-function applyStatus(){const last={};LV().filter(e=>e.t==='status').forEach(e=>last[e.casa]=e.val);casas.forEach(c=>{if(last[c.id])c.st=last[c.id]});xApply()}
+function applyStatus(){const last={};LV().filter(e=>e.t==='status').forEach(e=>last[e.casa]=e.val);xApply();casas.forEach(c=>{if(c.st0===undefined)c.st0=c.st;c.st=last[c.id]||c.st0})}
 function badge(){let b=$('#sync');if(!b){b=document.createElement('span');b.id='sync';$('.who').prepend(b)}
  b.textContent=syncState==='ok'?'● sincronizado':syncState==='erro'?'● erro ao sincronizar':'● só neste aparelho';b.className='sync '+syncState;
  b.title=syncState==='local'?'Registros ficam neste aparelho até a sincronização ser ligada. Use “Anotar” para mandar ao Claude.':''}
 const anotOf=id=>evOf(id).filter(e=>e.t==='anot').sort((a,b)=>(a.v||0)-(b.v||0)).pop();
+const VIA=e=>e.via==='jarvis'?' <span class="tag">via Jarvis</span>':'';
 const evOf=id=>LV().filter(e=>String(e.casa)===String(id)&&e.t!=='status'&&e.t!=='casa');
 
 /* ---------- situação de contato ---------- */
@@ -141,7 +164,7 @@ const _ficha=ficha;
 ficha=function(c){const all=evOf(c.id),an=anotOf(c.id),l=all.filter(e=>e.t!=='anot').slice().reverse(),s=sit(c);
  return _ficha(c)+`<div class="xbox"><div class="acts"><button class="btn" data-msg="${c.id}" type="button">Mensagem pronta</button><button class="btn ghost" data-reg="${c.id}" type="button">Registrar</button><button class="btn ghost" data-trip="${c.id}" type="button">Montar viagem</button><button class="btn ghost" data-anot="${c.id}" type="button">Anotações</button>${can('contatos')?`<button class="btn ghost" data-casaed="${c.id}" type="button">Editar casa</button>`:''}</div>${c.prog?`<p><b>Programação:</b> ${esc(c.prog)}</p>`:''}
  ${an?`<div class="anot"><h4>Anotações do contato</h4><div>${esc(an.txt).replace(/\n/g,'<br>')}</div><p class="meta">atualizado ${fmt(an.d)} · ${esc(NOME[an.quem]||an.quem||'')}</p></div>`:''}
- ${s?`<p class="sit ${s.k}">${esc(s.txt)}</p>`:''}<h4>Histórico</h4>${l.length?`<ol class="tl">${l.map(e=>`<li><b>${fmt(e.d)}</b> · ${esc(TIPOS[e.t]||e.t)}${e.canal?' · '+esc(e.canal):''} · ${esc(NOME[e.quem]||e.quem||'')}${e.txt?`<div>${esc(e.txt).slice(0,1200).replace(/\n/g,'<br>')}</div>`:''}${e.t==='show'?`<div>Show ${fmt(sDt(e))} · ${esc(e.form||'')} · R$ ${esc(e.cache||'?')} · ${esc(e.sit||'')}</div>`:''}${e.t==='posshow'?`<div>Público ${esc(e.pub||'?')} · ${esc(e.cons||'')} · ${esc(e.resp||'')} · voltar: ${esc(e.volta||'')}</div>`:''}${e.prox?`<div class="meta">próximo follow-up: ${fmt(e.prox)}</div>`:''}${can('contatos')?`<div class="acts"><button class="btn ghost sm" data-hed="${e.id}" type="button">Editar</button><button class="btn ghost sm" data-xid="${e.id}" type="button">Apagar</button></div>`:''}</li>`).join('')}</ol>`:'<p class="meta">Nenhum registro ainda.</p>'}</div>`};
+ ${s?`<p class="sit ${s.k}">${esc(s.txt)}</p>`:''}<h4>Histórico</h4>${l.length?`<ol class="tl">${l.map(e=>`<li><b>${fmt(e.d)}</b> · ${esc(TIPOS[e.t]||e.t)}${e.canal?' · '+esc(e.canal):''} · ${esc(NOME[e.quem]||e.quem||'')}${VIA(e)}${e.com?' · com '+esc(e.com):''}${e.t==='nota'&&e.show?' · do show':''}${e.txt?`<div>${esc(e.txt).slice(0,1200).replace(/\n/g,'<br>')}</div>`:''}${e.t==='show'?`<div>Show ${fmt(sDt(e))} · ${esc(e.form||'')} · R$ ${esc(e.cache||'?')} · ${esc(e.sit||'')}</div>`:''}${e.t==='posshow'?`<div>Público ${esc(e.pub||'?')} · ${esc(e.cons||'')} · ${esc(e.resp||'')} · voltar: ${esc(e.volta||'')}</div>`:''}${e.prox?`<div class="meta">próximo follow-up: ${fmt(e.prox)}</div>`:''}${can('contatos')?`<div class="acts"><button class="btn ghost sm" data-hed="${e.id}" type="button">Editar</button><button class="btn ghost sm" data-xid="${e.id}" type="button">Apagar</button></div>`:''}</li>`).join('')}</ol>`:'<p class="meta">Nenhum registro ainda.</p>'}</div>`};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-msg],[data-reg],[data-trip],[data-go],[data-anot]');if(!t)return;
  const id=t.dataset.msg||t.dataset.reg||t.dataset.trip||t.dataset.go||t.dataset.anot,c=casas.find(x=>String(x.id)===String(id));if(!c)return;e.preventDefault();
  if(t.dataset.anot)anotDlg(c);else if(t.dataset.msg)msgDlg(c);else if(t.dataset.reg)regDlg(c);else if(t.dataset.trip)trip(c);else{show('mapa');$('#side').innerHTML=ficha(c);if(map&&c.lat)map.setView([c.lat,c.lon],14)}});
@@ -319,7 +342,7 @@ function drawAgenda(){const shows=LV().filter(e=>e.t==='show').sort((a,b)=>sDt(a
  const li=showLi,prox=shows.filter(e=>sDt(e)>=TODAY()),pass=shows.filter(e=>sDt(e)<TODAY()).reverse();
  $('#v-agenda').innerHTML=`<div class="cols"><div><h3>Próximos shows</h3>${can('agenda')?'<div class="acts"><button class="btn sm" id="mshow" type="button">+ Marcar show</button></div>':''}${prox.length?`<ul class="tl">${prox.map(li).join('')}</ul>`:'<p class="meta">Nenhum show marcado.</p>'}${pass.length?`<details><summary class="meta">Já realizados (${pass.length})</summary><ul class="tl">${pass.map(li).join('')}</ul></details>`:''}</div>
  <div><h3>Quem não pode</h3>${can('agenda')?`<div class="acts"><label>De<input type="date" id="idt"></label><label>Até (opcional)<input type="date" id="idt2"></label><select id="iq">${Object.keys(NOME).map(u=>`<option value="${u}"${u===user?' selected':''}>${NOME[u]}</option>`).join('')}</select><input id="inote" placeholder="motivo (opcional)"><button class="btn" id="iok" type="button">Adicionar</button></div>`:''}
- ${ind.length?`<ul class="tl">${ind.map(e=>`<li><b>${fmt(e.data)}${e.ate&&e.ate!==e.data?' até '+fmt(e.ate):''}</b> · ${esc(NOME[e.quem]||e.quem)}${e.txt?' · '+esc(e.txt):''}${shows.some(s=>s.sit!=='Cancelado'&&sDt(s)>=e.data&&sDt(s)<=(e.ate||e.data))?' <span class="sit fu">conflita com show</span>':''}${ADM()||e.quem===user?` <button class="btn ghost sm" data-xid="${e.id}" type="button">Apagar</button>`:''}</li>`).join('')}</ul>`:'<p class="meta">Ninguém marcou indisponibilidade.</p>'}</div>
+ ${ind.length?`<ul class="tl">${ind.map(e=>`<li><b>${fmt(e.data)}${e.ate&&e.ate!==e.data?' até '+fmt(e.ate):''}</b> · ${esc(NOME[e.quem]||e.quem)}${VIA(e)}${e.txt?' · '+esc(e.txt):''}${shows.some(s=>s.sit!=='Cancelado'&&sDt(s)>=e.data&&sDt(s)<=(e.ate||e.data))?' <span class="sit fu">conflita com show</span>':''}${ADM()||e.quem===user?` <button class="btn ghost sm" data-xid="${e.id}" type="button">Apagar</button>`:''}</li>`).join('')}</ul>`:'<p class="meta">Ninguém marcou indisponibilidade.</p>'}</div>
  <div class="wide"><h3>Prazos e janelas de 2027</h3><p class="meta">Mês estimado pela janela 2027 ou pela última edição. Confirme sempre na fonte.</p>
  <div class="months">${pr.map((l,i)=>l.length?`<div><h4>${MESF[i]}</h4><ul>${l.map(x=>`<li><span class="tag">${x[0]}</span> ${esc(x[1]||'')}${x[2]?` <span class="meta">${esc(x[2])}</span>`:''}</li>`).join('')}</ul></div>`:'').join('')}</div></div></div>`;
  if($('#mshow'))$('#mshow').onclick=()=>showDlg();
@@ -417,7 +440,7 @@ function jumpVid(d){const V=vids(),tab=V.shows.some(s=>s.data===d&&s.sets.length
  vdF=tab;vdB='';VF.loc.clear();VF.mus.clear();VF.de=VF.ate='';show('videos');history.replaceState(null,'','#videos');
  setTimeout(()=>{const h=[...$$('#v-videos .vgrp h3')].find(h=>h.textContent.includes(fmt(d))||h.textContent.includes(fmtA(d)));if(h)h.scrollIntoView({behavior:'smooth',block:'start'})},120)}
 function showLi(e){const past=sDt(e)<TODAY(),cc=can('cache'),k=e.ck||{};
- return`<li class="${e.sit==='Cancelado'?'strike':''}"><b>${fmt(sDt(e))}</b>${e.hora?' '+esc(e.hora):''} · ${esc(shNome(e))} · ${esc(e.form||'')}${cc?' · R$ '+esc(e.cache||'?'):''} · ${esc(e.sit||'')}${e.txt?`<div class="meta">${esc(e.txt)}</div>`:''}
+ return`<li class="${e.sit==='Cancelado'?'strike':''}"><b>${fmt(sDt(e))}</b>${e.hora?' '+esc(e.hora):''} · ${esc(shNome(e))} · ${esc(e.form||'')}${cc?' · R$ '+esc(e.cache||'?'):''} · ${esc(e.sit||'')}${VIA(e)}${e.txt?`<div class="meta">${esc(e.txt)}</div>`:''}${LV().filter(n=>n.t==='nota'&&n.show===e.id).map(n=>`<div class="meta">Nota: ${esc(n.txt)}${VIA(n)}${can('agenda')?` <button class="btn ghost sm" data-nted="${esc(n.id)}" type="button">Editar</button> <button class="btn ghost sm" data-xid="${esc(n.id)}" type="button">Apagar</button>`:''}</div>`).join('')}
  ${!past&&e.sit!=='Cancelado'?`<div class="meta">checklist ${(k.it||[]).length}/${CKI.length}</div>`:''}
  <div class="acts">${can('agenda')?`<button class="btn ghost sm" data-shed="${e.id}" type="button">Editar</button>`:''}${!past?`<button class="btn ghost sm" data-shck="${e.id}" type="button">Checklist</button><a class="btn ghost sm" href="${gcal(e)}" target="_blank" rel="noopener">Google Agenda</a>`:''}${past&&hasVid(sDt(e))?`<button class="btn ghost sm" data-shv="${esc(sDt(e))}" type="button">Vídeos</button>`:''}${ADM()?`<button class="btn ghost sm" data-shfin="${e.id}" type="button">Financeiro</button>`:''}</div></li>`}
 function posPend(){return LV().filter(e=>e.t==='show'&&e.sit!=='Cancelado'&&sDt(e)<TODAY()&&sDt(e)>=ISO(Date.now()-60*864e5)&&casaOf(e)&&!LV().some(p=>p.t==='posshow'&&String(p.casa)===String(e.casa)&&p.d>=sDt(e)))}
@@ -614,6 +637,8 @@ const _render2=render;
 render=function(){_render2();const v=$('.view.on').id.slice(2);if(v==='repertorio')drawRep();if(v==='financeiro')drawFin();if(v==='config')drawCfg()};
 
 /* ---- cliques gerais ---- */
+document.addEventListener('click',e=>{const t=e.target.closest('[data-nted]'),n=t&&evById(t.dataset.nted);if(!n)return;
+ dlg('Nota do show',`<label>Nota<textarea id="ntx" rows="4">${esc(n.txt)}</textarea></label><div class="acts"><button class="btn" id="ntok" type="button">Salvar</button></div>`);$('#ntok').onclick=async()=>{await add({...n,txt:$('#ntx').value.trim()});closeDlg()}});
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-shed],[data-shck],[data-shv],[data-shfin],[data-xid],[data-hed],[data-casaed],[data-vmk]');if(!t)return;
  if(t.dataset.shed)showDlg(evById(t.dataset.shed));else if(t.dataset.shck)ckDlg(evById(t.dataset.shck));else if(t.dataset.shv)jumpVid(t.dataset.shv);
  else if(t.dataset.shfin){if(!FIN)await finLoad();if(finSt==='ok')finDlg(t.dataset.shfin);else{show('financeiro');history.replaceState(null,'','#financeiro')}}
