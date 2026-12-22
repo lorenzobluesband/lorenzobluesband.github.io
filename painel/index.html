@@ -183,6 +183,9 @@ const STATUS=['A fazer','Enviado','Respondeu','Negociando','Fechado','Não agora
 const STY=[['Blues',/blues/i],['Rock',/rock|grunge|metal|punk/i],['Jazz',/jazz/i],['Tributos/covers',/tribut|cover/i],['MPB/samba',/mpb|samba|pagode|choro|bossa/i],['Pop',/\bpop\b/i],['Soul/funk',/soul|funk/i],['Acústico',/acúst|acust|voz e viol|duo/i]];
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let D,casas=[],map,layer,coast,user='',saved={};
+/* a senha abre 64 bytes: 32 da chave de dados + 32 da chave que abre só o acesso de gravação (enc.sync) */
+async function abre(raw,enc){const r=new Uint8Array(raw),un=async(k,o)=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(o.iv)},await crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt']),b64(o.data))));
+ const d=await un(r.slice(0,32),enc);d.sync=await un(r.slice(32,64),enc.sync);return d}
 async function decrypt(u,p){
  const enc=await fetch('dados.enc.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()});
  const uu=u.toLowerCase().trim();let cv={};try{cv=JSON.parse(localStorage.getItem('lbb-conv')||'{}')}catch(x){}
@@ -191,17 +194,14 @@ async function decrypt(u,p){
  for(const e of cands){try{const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(e.salt),iterations:enc.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(e.iv)},kek,b64(e.key));break}catch(x){}}
  if(!raw)throw new Error('senha');
  if(uu==='lorenzo'){const fb=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('lbb-fin-lorenzo'),iterations:200000,hash:'SHA-256'},base,256),fw=btoa(String.fromCharCode(...new Uint8Array(fb)));sessionStorage.setItem('lbb-f',fw);if(document.getElementById('lk')&&document.getElementById('lk').checked)localStorage.setItem('lbb-f',fw);else localStorage.removeItem('lbb-f')}
- const dk=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
- const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
+ const dd=await abre(raw,enc);
  const kk=JSON.stringify([u.toLowerCase().trim(),btoa(String.fromCharCode(...new Uint8Array(raw)))]);sessionStorage.setItem('lbb-k',kk);if(document.getElementById('lk')&&document.getElementById('lk').checked)localStorage.setItem('lbb-k',kk);else localStorage.removeItem('lbb-k');
- return JSON.parse(new TextDecoder().decode(pt));
+ return dd;
 }
 async function resume(){
  try{const kk=sessionStorage.getItem('lbb-k')||localStorage.getItem('lbb-k');const s=JSON.parse(kk||'null');if(!s)return null;sessionStorage.setItem('lbb-k',kk);
   const enc=await fetch('dados.enc.json',{cache:'no-store'}).then(r=>r.json());
-  const dk=await crypto.subtle.importKey('raw',b64(s[1]),'AES-GCM',false,['decrypt']);
-  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},dk,b64(enc.data));
-  user=String(s[0]).toLowerCase().trim();return JSON.parse(new TextDecoder().decode(pt));}catch(e){return null}
+  const dd=await abre(b64(s[1]),enc);user=String(s[0]).toLowerCase().trim();return dd;}catch(e){return null}
 }
 const bat=v=>{v=(v||'').toLowerCase();if(/duo|trio|acúst|acust/.test(v))return'Só duo/trio';if(v.startsWith('sim'))return'Sim';if(/^n[aã]o/.test(v))return/sei/.test(v)?'Não sei':'Não';return'Não sei'};
 const reg=c=>/primeira/i.test(c.regiao)?(/itaipava|petr/i.test(c.bairro)?'Petrópolis/Itaipava':/penedo/i.test(c.bairro)?'Penedo':/barra|recreio/i.test(c.bairro)?'Rio – Zona Oeste':'Rio – Zona Sul/Centro'):c.regiao;
@@ -329,7 +329,7 @@ function kpis(){const n=(f)=>casas.filter(f).length;
 function start(){$('#login').style.display='none';$('#app').style.display='block';$('#who').textContent='Olá, '+user.charAt(0).toUpperCase()+user.slice(1);
  prep();buildFilters();kpis();const h=location.hash.slice(1);show(['mapa','casas','festivais','editais','como'].includes(h)?h:'mapa')}
 $('#lf').addEventListener('submit',async e=>{e.preventDefault();$('#lerr').textContent='Abrindo…';
- try{D=await decrypt($('#lu').value,$('#lp').value);user=$('#lu').value.toLowerCase().trim();$('#lerr').textContent='';start()}
+ try{D=await decrypt($('#lu').value,$('#lp').value.trim());user=$('#lu').value.toLowerCase().trim();$('#lerr').textContent='';start()}
  catch(err){$('#lerr').textContent='Usuário ou senha não conferem.'}});
 $('#out').addEventListener('click',()=>{sessionStorage.removeItem('lbb-k');localStorage.removeItem('lbb-k');sessionStorage.removeItem('lbb-f');localStorage.removeItem('lbb-f');location.hash='';location.reload()});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){show(b.dataset.v);history.replaceState(null,'','#'+b.dataset.v)}});
@@ -348,6 +348,6 @@ $('#dcopy').addEventListener('click',async()=>{try{await navigator.clipboard.wri
 (function(){const m=location.hash.match(/^#convite=(.+)$/);if(!m)return;try{const o=JSON.parse(atob(decodeURIComponent(m[1])));const cv=JSON.parse(localStorage.getItem('lbb-conv')||'{}');cv[o.u]=o.e;localStorage.setItem('lbb-conv',JSON.stringify(cv));sessionStorage.removeItem('lbb-k');localStorage.removeItem('lbb-k');$('#lu').value=o.u;$('#lerr').textContent='Acesso preparado para '+o.u+'. Digite a senha que você recebeu.'}catch(x){}history.replaceState(null,'',location.pathname)})();
 resume().then(d=>{if(d){D=d;start()}});
 </script>
-<script src="extra.js?v=202612220332"></script>
+<script src="extra.js?v=202612220359"></script>
 </body>
 </html>

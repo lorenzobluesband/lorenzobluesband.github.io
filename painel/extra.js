@@ -13,7 +13,7 @@ let EV=[],SH=null,syncState='local';
 
 /* ---------- armazenamento ---------- */
 const b64e=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
-async function key(){const s=JSON.parse(sessionStorage.getItem('lbb-k')||'null');return crypto.subtle.importKey('raw',b64(s[1]),'AES-GCM',false,['encrypt','decrypt'])}
+async function key(){const s=JSON.parse(sessionStorage.getItem('lbb-k')||'null');return crypto.subtle.importKey('raw',b64(s[1]).slice(0,32),'AES-GCM',false,['encrypt','decrypt'])}
 async function enc(obj){const iv=crypto.getRandomValues(new Uint8Array(12));const d=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(),new TextEncoder().encode(JSON.stringify(obj)));return{iv:b64e(iv),data:b64e(d)}}
 async function dec(o){const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(o.iv)},await key(),b64(o.data));return JSON.parse(new TextDecoder().decode(p))}
 const merge=(...ls)=>{const m=new Map();ls.flat().forEach(e=>{if(e&&e.id&&(!m.has(e.id)||(e.v||0)>=(m.get(e.id).v||0)))m.set(e.id,e)});return[...m.values()].sort((a,b)=>(a.d+a.id).localeCompare(b.d+b.id))};
@@ -557,6 +557,8 @@ async function drawFin(){const el=$('#v-financeiro');if(!el||!ADM())return;
 
 /* ================= CONFIGURAÇÕES (só Lorenzo) ================= */
 let pubUsers=null;
+/* senha sempre sorteada (20 caracteres, ~99 bits): o arquivo é público, senha curta seria adivinhada */
+function genSenha(){const A='abcdefghjkmnpqrstuvwxyz23456789';let s='';while(s.length<20){const x=crypto.getRandomValues(new Uint8Array(1))[0];if(x<248)s+=A[x%31]}return s.match(/.{5}/g).join('-')}
 async function genEntry(pw){const it=200000,salt=crypto.getRandomValues(new Uint8Array(16)),base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
  const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
  const s=JSON.parse(sessionStorage.getItem('lbb-k')),iv=crypto.getRandomValues(new Uint8Array(12));
@@ -566,11 +568,11 @@ async function finW(pw){const base=await crypto.subtle.importKey('raw',new TextE
 const convLink=(u,e)=>location.origin+location.pathname+'#convite='+encodeURIComponent(btoa(JSON.stringify({u,e})));
 function loginDlg(u){const novo=!u;
  dlg(novo?'Novo login':'Trocar senha · '+esc(NOME[u]||u),`${novo?`<label>Usuário (sem espaço, minúsculas)<input id="lgu" placeholder="ex.: rui"></label><label>Nome<input id="lgn" placeholder="ex.: Rui Nunes"></label>`:''}
- <label>Senha<input id="lgp" value="${['blues','gaita','riff','slide','groove','shuffle','bend','swing','soul'][Math.floor(Math.random()*9)]}-${['palco','amp','pedal','corda','tom','ritmo'][Math.floor(Math.random()*6)]}-${10+Math.floor(Math.random()*90)}"></label>
- <p class="meta">Sugeri uma senha; pode trocar. ${u==='lorenzo'?'O financeiro é recifrado com a senha nova.':''}</p><p class="meta" id="lgmsg"></p><div class="acts"><button class="btn" id="lgok" type="button">Gerar</button></div><div id="lgout"></div>`);
+ <label>Senha (sorteada)<input id="lgp" readonly value="${genSenha()}"></label>
+ <p class="meta">A senha é sorteada para ninguém conseguir adivinhar. Guarde no celular ou no navegador. ${u==='lorenzo'?'O financeiro é recifrado com a senha nova.':''}</p><p class="meta" id="lgmsg"></p><div class="acts"><button class="btn" id="lgok" type="button">Gerar</button></div><div id="lgout"></div>`);
  $('#lgok').onclick=async()=>{const uu=novo?$('#lgu').value.trim().toLowerCase():u,pw=$('#lgp').value.trim();
   if(!/^[a-z0-9_.-]{2,20}$/.test(uu)){$('#lgmsg').textContent='Usuário inválido (use letras minúsculas, números, ponto ou traço).';return}
-  if(novo&&(NOME[uu]||(pubUsers||[]).includes(uu))){$('#lgmsg').textContent='Esse usuário já existe.';return}if(pw.length<6){$('#lgmsg').textContent='Senha muito curta (mínimo 6).';return}
+  if(novo&&(NOME[uu]||(pubUsers||[]).includes(uu))){$('#lgmsg').textContent='Esse usuário já existe.';return}
   $('#lgok').disabled=true;$('#lgmsg').textContent='Gerando…';
   const e=await genEntry(pw),nome=novo?($('#lgn').value.trim()||uu):(NOME[u]||u);
   if(uu==='lorenzo'){if(!FIN)await finLoad();if(finSt!=='ok'){$('#lgok').disabled=false;$('#lgmsg').textContent='Antes de trocar a sua senha, saia e entre de novo digitando a atual (para não perder o financeiro).';return}const W=await finW(pw);await finSave(W);sessionStorage.setItem('lbb-f',W);if(localStorage.getItem('lbb-f'))localStorage.setItem('lbb-f',W)}
