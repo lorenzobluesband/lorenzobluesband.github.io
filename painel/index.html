@@ -348,6 +348,6 @@ $('#dcopy').addEventListener('click',async()=>{try{await navigator.clipboard.wri
 (function(){const m=location.hash.match(/^#convite=(.+)$/);if(!m)return;try{const o=JSON.parse(atob(decodeURIComponent(m[1])));const cv=JSON.parse(localStorage.getItem('lbb-conv')||'{}');cv[o.u]=o.e;localStorage.setItem('lbb-conv',JSON.stringify(cv));sessionStorage.removeItem('lbb-k');localStorage.removeItem('lbb-k');$('#lu').value=o.u;$('#lerr').textContent='Acesso preparado para '+o.u+'. Digite a senha que você recebeu.'}catch(x){}history.replaceState(null,'',location.pathname)})();
 resume().then(d=>{if(d){D=d;start()}});
 </script>
-<script src="extra.js?v=202612202246"></script>
+<script src="extra.js?v=202612220332"></script>
 </body>
 </html>

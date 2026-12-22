@@ -1,7 +1,8 @@
 /* Painel LBB — recursos de trabalho: histórico de contatos, mensagem pronta, Hoje, Agenda, Números, viagem, pós-show.
    Registros ("eventos") ficam: (1) neste aparelho, (2) no arquivo cifrado do GitHub se D.sync existir, (3) base vinda do Claude em D.eventos. */
 (function(){
-const TODAY=()=>new Date().toISOString().slice(0,10);
+const ISO=x=>{const d=new Date(x);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const TODAY=()=>ISO(Date.now()); /* data local: toISOString virava o dia às 21h */
 const fmt=d=>d?d.split('-').reverse().join('/'):'';
 const sDt=e=>e.data||e.d||'';
 const days=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
@@ -19,24 +20,48 @@ const merge=(...ls)=>{const m=new Map();ls.flat().forEach(e=>{if(e&&e.id&&(!m.ha
 const LV=()=>EV.filter(e=>!e.x);
 const local=()=>{try{return JSON.parse(localStorage.getItem('lbb-ev')||'[]')}catch(e){return[]}};
 const gh=p=>`https://api.github.com/repos/${D.sync.repo}/contents/${D.sync.path||'eventos.enc.json'}`;
-async function pull(){
+let REM=new Map(),PEND=new Map(),pullOk=false;const SEEN=new Map();
+const see=l=>{l.forEach(e=>{if(e&&e.id)SEEN.set(e.id+'|'+(e.v||0),e)});return l};
+/* só guarda a versão (SH) depois de decifrar: arquivo ilegível nunca é sobrescrito */
+async function pull(){pullOk=false;
  if(!D.sync||!D.sync.token){syncState='local';return[]}
- try{const r=await fetch(gh(),{headers:{Authorization:'Bearer '+D.sync.token,Accept:'application/vnd.github+json'},cache:'no-store'});
-  if(r.status===404){SH=null;syncState='ok';return[]}
-  const j=await r.json();SH=j.sha;syncState='ok';return await dec(JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,''))))))}
+ try{const hd={Authorization:'Bearer '+D.sync.token,Accept:'application/vnd.github+json'},r=await fetch(gh(),{headers:hd,cache:'no-store'});
+  if(r.status===404){SH=null;REM=new Map();syncState='ok';pullOk=true;return[]}
+  if(!r.ok)throw new Error('gh '+r.status);
+  const j=await r.json();let c=j.content;
+  if(!c&&j.git_url){const g=await fetch(j.git_url,{headers:hd,cache:'no-store'});if(!g.ok)throw new Error('gh '+g.status);c=(await g.json()).content} /* acima de 1 MB */
+  const l=await dec(JSON.parse(decodeURIComponent(escape(atob(c.replace(/\n/g,''))))));if(!Array.isArray(l))throw new Error('formato');
+  SH=j.sha;REM=new Map(l.map(e=>[e.id,e]));syncState='ok';pullOk=true;return see(l)}
  catch(e){syncState='erro';return[]}}
-async function push(tries=3){
+/* duas pessoas no mesmo registro: junta campo a campo; no mesmo campo vale o último */
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function rebase(){PEND.forEach((p,id)=>{const r=REM.get(id);if(!p.base||!r||r.v===p.base.v||same(r,p.e))return;
+ const m={...r};new Set([...Object.keys(p.base),...Object.keys(p.e)]).forEach(k=>{if(k!=='v'&&!same(p.e[k],p.base[k])){if(p.e[k]===undefined)delete m[k];else m[k]=p.e[k]}});
+ m.v=Math.max(Date.now(),(r.v||0)+1);PEND.set(id,{base:r,e:m});see([m]);EV=merge(EV.filter(x=>x.id!==id),[m])})}
+const unsent=()=>{const base=new Map((D.eventos||[]).map(e=>[e.id,e.v||0]));return EV.some(e=>{const r=REM.get(e.id);return r?(e.v||0)>(r.v||0):base.get(e.id)!==(e.v||0)})};
+async function push(tries=4){
  localStorage.setItem('lbb-ev',JSON.stringify(EV));
  if(!D.sync||!D.sync.token){syncState='local';badge();return}
- const body=JSON.stringify({message:'painel: '+user+' '+new Date().toISOString(),content:btoa(unescape(encodeURIComponent(JSON.stringify(await enc(EV))))),sha:SH||undefined});
- const r=await fetch(gh(),{method:'PUT',headers:{Authorization:'Bearer '+D.sync.token,Accept:'application/vnd.github+json'},body});
- if(r.ok){SH=(await r.json()).content.sha;syncState='ok'}
- else if((r.status===409||r.status===422)&&tries>0){EV=merge(EV,await pull());return push(tries-1)}
- else syncState='erro';
+ try{
+  if(!pullOk){const l=await pull();if(!pullOk){badge();return}EV=merge(EV,l);rebase();localStorage.setItem('lbb-ev',JSON.stringify(EV))}
+  const snap=EV,body=JSON.stringify({message:'painel: '+user+' '+new Date().toISOString(),content:btoa(unescape(encodeURIComponent(JSON.stringify(await enc(snap))))),sha:SH||undefined});
+  const r=await fetch(gh(),{method:'PUT',headers:{Authorization:'Bearer '+D.sync.token,Accept:'application/vnd.github+json'},body});
+  if(r.ok){SH=(await r.json()).content.sha;REM=new Map(snap.map(e=>[e.id,e]));syncState='ok';snap.forEach(e=>{const p=PEND.get(e.id);if(p&&p.e.v===e.v)PEND.delete(e.id)})}
+  else if((r.status===409||r.status===422)&&tries>0){pullOk=false;return push(tries-1)}
+  else syncState='erro'}
+ catch(e){syncState='erro'}
  badge()}
-async function load(){const R=await pull(),ids=new Set([...R,...(D.eventos||[])].map(e=>e.id));EV=merge(D.eventos||[],local(),R);applyStatus();badge();
- if(syncState==='ok'&&local().some(e=>!ids.has(e.id)))push()} /* registros feitos antes da sincronização sobem sozinhos */
-async function add(e){e.id=e.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6));e.quem=e.quem||user;e.v=Date.now();EV=merge(EV,[e]);applyStatus();await push();rerender()}
+async function load(){const R=await pull();EV=merge(D.eventos||[],local(),R);see(EV);applyStatus();badge();
+ if(pullOk&&unsent())push()} /* o que ficou só no aparelho (novo ou editado) sobe sozinho */
+/* a cada 2 min: busca, reenvia o que ficou pendente e redesenha se mudou (sem atrapalhar quem está digitando) */
+async function tick(){const antes=JSON.stringify(EV.map(e=>[e.id,e.v])),R=await pull();if(!pullOk){badge();return}
+ EV=merge(EV,R);rebase();applyStatus();if(unsent())await push();badge();
+ if(antes!==JSON.stringify(EV.map(e=>[e.id,e.v]))&&!document.querySelector('dialog[open]')&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))rerender()}
+async function add(e){e.id=e.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6));e.quem=e.quem||user;
+ const base=e.v?SEEN.get(e.id+'|'+e.v):null,cur=EV.find(x=>x.id===e.id);e={...e,v:Math.max(Date.now(),((cur&&cur.v)||0)+1)};
+ if(base){const p=PEND.get(e.id);PEND.set(e.id,{base:p?p.base:base,e})}
+ see([e]);EV=merge(EV,[e]);const l=await pull();if(pullOk){EV=merge(EV,l);rebase()}
+ applyStatus();await push();rerender()}
 function applyStatus(){const last={};LV().filter(e=>e.t==='status').forEach(e=>last[e.casa]=e.val);casas.forEach(c=>{if(last[c.id])c.st=last[c.id]});xApply()}
 function badge(){let b=$('#sync');if(!b){b=document.createElement('span');b.id='sync';$('.who').prepend(b)}
  b.textContent=syncState==='ok'?'● sincronizado':syncState==='erro'?'● erro ao sincronizar':'● só neste aparelho';b.className='sync '+syncState;
@@ -48,6 +73,7 @@ const evOf=id=>LV().filter(e=>String(e.casa)===String(id)&&e.t!=='status'&&e.t!=
 function sit(c){const l=evOf(c.id);if(!l.length)return null;
  const lc=[...l].reverse().find(e=>e.t==='contato'),lr=[...l].reverse().find(e=>e.t==='resposta'),pres=l.filter(e=>e.t==='presenca').length;
  if(l.some(e=>e.t==='show'))return{k:'show',txt:'show marcado'};
+ if(lr&&(!lc||lr.d>=lc.d)&&lr.prox&&lr.prox<=TODAY())return{k:'fu',txt:'follow-up '+(lr.prox===TODAY()?'hoje':'atrasado')};
  if(lr&&(!lc||lr.d>=lc.d))return{k:'resp',txt:'respondeu '+fmt(lr.d)};
  if(lc){const p=lc.prox||'';if(p&&p<=TODAY())return{k:'fu',txt:'follow-up '+(p===TODAY()?'hoje':'atrasado')};return{k:'wait',txt:'aguardando · '+days(lc.d,TODAY())+' dias'}}
  if(pres)return{k:'pres',txt:'presença: '+pres};return null}
@@ -69,7 +95,7 @@ function msgDlg(c){const fu0=evOf(c.id).some(e=>e.t==='contato'),t=msgT(c,fu0?'f
  if(p)$('#mwa').onclick=e=>{e.currentTarget.href='https://wa.me/'+p+'?text='+encodeURIComponent(T())};
  if(m)$('#mml').onclick=e=>{e.currentTarget.href='mailto:'+m+'?subject='+encodeURIComponent('Lorenzo Blues Band · proposta de show')+'&body='+encodeURIComponent(T())};
  $('#mcp').onclick=()=>navigator.clipboard.writeText(T()).then(()=>$('#mcp').textContent='Copiado');
- $('#msent').onclick=async()=>{const d=new Date(Date.now()+7*864e5).toISOString().slice(0,10);await add({t:'contato',casa:c.id,d:TODAY(),canal:$('#mcn').value,txt:T(),prox:d});closeDlg()}}
+ $('#msent').onclick=async()=>{const d=ISO(Date.now()+7*864e5);await add({t:'contato',casa:c.id,d:TODAY(),canal:$('#mcn').value,txt:T(),prox:d});closeDlg()}}
 
 /* ---------- registro (contato, resposta, presença, show, pós-show) ---------- */
 function regDlg(c,tipo,ev){dlg(`Registrar · ${esc(c.nome)}`,`<label>Tipo<select id="rt">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}"${k===tipo?' selected':''}>${v}</option>`).join('')}</select></label>
@@ -394,7 +420,7 @@ function showLi(e){const past=sDt(e)<TODAY(),cc=can('cache'),k=e.ck||{};
  return`<li class="${e.sit==='Cancelado'?'strike':''}"><b>${fmt(sDt(e))}</b>${e.hora?' '+esc(e.hora):''} · ${esc(shNome(e))} · ${esc(e.form||'')}${cc?' · R$ '+esc(e.cache||'?'):''} · ${esc(e.sit||'')}${e.txt?`<div class="meta">${esc(e.txt)}</div>`:''}
  ${!past&&e.sit!=='Cancelado'?`<div class="meta">checklist ${(k.it||[]).length}/${CKI.length}</div>`:''}
  <div class="acts">${can('agenda')?`<button class="btn ghost sm" data-shed="${e.id}" type="button">Editar</button>`:''}${!past?`<button class="btn ghost sm" data-shck="${e.id}" type="button">Checklist</button><a class="btn ghost sm" href="${gcal(e)}" target="_blank" rel="noopener">Google Agenda</a>`:''}${past&&hasVid(sDt(e))?`<button class="btn ghost sm" data-shv="${esc(sDt(e))}" type="button">Vídeos</button>`:''}${ADM()?`<button class="btn ghost sm" data-shfin="${e.id}" type="button">Financeiro</button>`:''}</div></li>`}
-function posPend(){return LV().filter(e=>e.t==='show'&&e.sit!=='Cancelado'&&sDt(e)<TODAY()&&sDt(e)>=new Date(Date.now()-60*864e5).toISOString().slice(0,10)&&casaOf(e)&&!LV().some(p=>p.t==='posshow'&&String(p.casa)===String(e.casa)&&p.d>=sDt(e)))}
+function posPend(){return LV().filter(e=>e.t==='show'&&e.sit!=='Cancelado'&&sDt(e)<TODAY()&&sDt(e)>=ISO(Date.now()-60*864e5)&&casaOf(e)&&!LV().some(p=>p.t==='posshow'&&String(p.casa)===String(e.casa)&&p.d>=sDt(e)))}
 
 /* ================= HISTÓRICO, CASAS, BUSCA, MODELOS ================= */
 function casaDlg(c){const F=[['nome','Nome'],['bairro','Bairro'],['cidade','Cidade'],['tipo','Tipo (bar, pub, casa de show…)'],['ig','Instagram'],['contato','WhatsApp / telefone / e-mail'],['prog','Quem cuida da programação'],['site','Site'],['end','Endereço'],['estilos','Estilos que tocam'],['como','Como agendar'],['pag','Pagamento (cachê, bilheteria, couvert)'],['obs','Observações']];
@@ -482,8 +508,9 @@ async function finLoad(){if(!ADM())return;const W=fW();if(!W){finSt='nokey';retu
   if(!g){FK=crypto.getRandomValues(new Uint8Array(32));FIN={l:[]};FSHA=null}
   else{const o=JSON.parse(g.txt);FSHA=g.sha;FK=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(o.w.iv)},wk,b64(o.w.data)));FIN=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(o.iv)},await aesK(FK),b64(o.data))))}
   finSt='ok'}catch(e){finSt='erro'}}
-async function finSave(W){W=W||fW();const o=await aesE(await aesK(FK),JSON.stringify(FIN));o.w=await aesE(await aesK(b64(W)),FK);
- try{FSHA=await ghPut('fin.enc.json',JSON.stringify(o),FSHA,'painel: financeiro')}catch(e){const g=await ghGet('fin.enc.json');FSHA=g&&g.sha;FSHA=await ghPut('fin.enc.json',JSON.stringify(o),FSHA,'painel: financeiro')}}
+async function finSave(W,tries=3){const w=W||fW(),o=await aesE(await aesK(FK),JSON.stringify(FIN));o.w=await aesE(await aesK(b64(w)),FK);
+ try{FSHA=await ghPut('fin.enc.json',JSON.stringify(o),FSHA,'painel: financeiro')}
+ catch(e){if(!/gh (409|422)/.test(e.message)||tries<1)throw e;const meu=FIN.l;await finLoad();if(finSt!=='ok')throw new Error('financeiro ilegível: nada foi gravado');FIN.l=merge(FIN.l.map(r=>({d:'',...r})),meu.map(r=>({d:'',...r})));return finSave(W,tries-1)}}
 const finL=()=>(FIN?FIN.l:[]).filter(LIVE);
 const finOf=sid=>finL().find(r=>r.tipo==='show'&&r.sid===sid);
 function finCalc(sh,r){const cache=num(r?r.cache:sh.cache),custos=(r&&r.custos||[]).reduce((a,c)=>a+num(c.val),0),liq=cache-custos,mus=(r&&r.mus)||[];return{cache,custos,liq,mus,receb:r&&r.receb,pagos:mus.filter(m=>m.pago).length}}
@@ -546,7 +573,7 @@ function loginDlg(u){const novo=!u;
   if(novo&&(NOME[uu]||(pubUsers||[]).includes(uu))){$('#lgmsg').textContent='Esse usuário já existe.';return}if(pw.length<6){$('#lgmsg').textContent='Senha muito curta (mínimo 6).';return}
   $('#lgok').disabled=true;$('#lgmsg').textContent='Gerando…';
   const e=await genEntry(pw),nome=novo?($('#lgn').value.trim()||uu):(NOME[u]||u);
-  if(uu==='lorenzo'&&FIN&&FK){const W=await finW(pw);await finSave(W);sessionStorage.setItem('lbb-f',W);if(localStorage.getItem('lbb-f'))localStorage.setItem('lbb-f',W)}
+  if(uu==='lorenzo'){if(!FIN)await finLoad();if(finSt!=='ok'){$('#lgok').disabled=false;$('#lgmsg').textContent='Antes de trocar a sua senha, saia e entre de novo digitando a atual (para não perder o financeiro).';return}const W=await finW(pw);await finSave(W);sessionStorage.setItem('lbb-f',W);if(localStorage.getItem('lbb-f'))localStorage.setItem('lbb-f',W)}
   await setCF('login:'+uu,{e,nome,em:TODAY()});if(novo){NOME[uu]=nome;await setCF('perm:'+uu,{...PD})}
   const link=convLink(uu,e);$('#lgmsg').textContent='';
   $('#lgout').innerHTML=`<p><b>Pronto.</b> Mande para ${esc(nome)} o link abaixo e, separado, a senha <b>${esc(pw)}</b>. O link abre o painel com o login já preparado neste aparelho dele; nos outros aparelhos a senha nova passa a valer quando eu publicar a próxima atualização.</p><textarea rows="3" readonly>${esc(link)}</textarea><div class="acts"><button class="btn ghost sm" id="lgcp" type="button">Copiar link</button></div>`;
@@ -571,7 +598,7 @@ async function drawCfg(){const el=$('#v-config');if(!el||!ADM())return;
   <td><div class="acts"><button class="btn ghost sm" data-cgpw="${esc(u)}" type="button">Trocar senha</button>${u!=='lorenzo'?`<button class="btn ghost sm" data-cgpm="${esc(u)}" type="button">Permissões</button><button class="btn ghost sm" data-cgat="${esc(u)}" data-v="${at?0:1}" type="button">${at?'Desativar':'Reativar'}</button>`:''}${lg?`<button class="btn ghost sm" data-cglk="${esc(u)}" type="button">Link de acesso</button>`:''}</div></td></tr>`}).join('')}</table></div>
  <p class="meta">Desativar bloqueia o painel para a pessoa assim que ela abrir de novo. Para cortar o acesso de vez (inclusive de aparelhos com login salvo), me peça para trocar a chave dos dados.</p></div>
  <div><h3>Mensagens prontas</h3><p class="meta">Textos usados no botão “Mensagem pronta”.</p><button class="btn ghost sm" id="cgtpl" type="button">Editar modelos</button></div>
- <div class="wide"><h3>Lixeira</h3>${lx.length?`<div class="scroll"><table class="stack"><tr><th>O quê</th><th>Detalhe</th><th>Apagado</th><th></th></tr>${lx.slice(0,80).map(e=>{const c=casaOf(e);return`<tr><td data-l="O quê">${esc(LXN[e.t]||e.t)}</td><td data-l="Detalhe">${esc(e.t==='show'?fmt(sDt(e))+' · '+shNome(e):e.t==='mus'||e.t==='set'?e.f.nome:e.t==='indisp'?fmt(e.data)+' · '+(NOME[e.quem]||e.quem):(c?c.nome+' · ':'')+(e.txt||'').slice(0,80))}</td><td data-l="Apagado">${fmt(new Date(e.v).toISOString().slice(0,10))}</td><td><button class="btn ghost sm" data-cgres="${e.id}" type="button">Restaurar</button></td></tr>`}).join('')}</table></div>`:'<p class="meta">Nada apagado.</p>'}<p class="meta">Vídeos excluídos ficam no botão “Excluídos” da aba Vídeos.</p></div></div>`;
+ <div class="wide"><h3>Lixeira</h3>${lx.length?`<div class="scroll"><table class="stack"><tr><th>O quê</th><th>Detalhe</th><th>Apagado</th><th></th></tr>${lx.slice(0,80).map(e=>{const c=casaOf(e);return`<tr><td data-l="O quê">${esc(LXN[e.t]||e.t)}</td><td data-l="Detalhe">${esc(e.t==='show'?fmt(sDt(e))+' · '+shNome(e):e.t==='mus'||e.t==='set'?e.f.nome:e.t==='indisp'?fmt(e.data)+' · '+(NOME[e.quem]||e.quem):(c?c.nome+' · ':'')+(e.txt||'').slice(0,80))}</td><td data-l="Apagado">${fmt(ISO(e.v))}</td><td><button class="btn ghost sm" data-cgres="${e.id}" type="button">Restaurar</button></td></tr>`}).join('')}</table></div>`:'<p class="meta">Nada apagado.</p>'}<p class="meta">Vídeos excluídos ficam no botão “Excluídos” da aba Vídeos.</p></div></div>`;
  $('#cgnew').onclick=()=>loginDlg();$('#cgtpl').onclick=tplDlg;
  el.querySelectorAll('[data-cgpw]').forEach(b=>b.onclick=()=>loginDlg(b.dataset.cgpw));el.querySelectorAll('[data-cgpm]').forEach(b=>b.onclick=()=>permDlg(b.dataset.cgpm));
  el.querySelectorAll('[data-cgat]').forEach(b=>b.onclick=async()=>{await setCF('user:'+b.dataset.cgat,{ativo:b.dataset.v==='1'});drawCfg()});
@@ -594,6 +621,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-shed
  else if(t.dataset.xid){if(t.dataset.ok){const ev=evById(t.dataset.xid);if(ev)await add({...ev,x:1});rerender()}else{t.dataset.ok=1;t.textContent='Confirmar'}}});
 
 const _start=start;
-start=function(){loadF();_start();buscaInit();botaoLimpar();['casas','fest','edit','como'].forEach(syncFilters);render();material();badge();load().then(()=>{kpis();rerender()});setInterval(async()=>{if(D.sync&&D.sync.token&&!document.hidden){EV=merge(EV,await pull());applyStatus();badge()}},120000)};
+start=function(){loadF();_start();buscaInit();botaoLimpar();['casas','fest','edit','como'].forEach(syncFilters);render();material();badge();load().then(()=>{kpis();rerender()});setInterval(()=>{if(D.sync&&D.sync.token&&!document.hidden)tick()},120000);window.addEventListener('online',()=>{if(D.sync&&D.sync.token)tick()});
+ $('#out').addEventListener('click',()=>{if(syncState==='ok'&&!unsent())localStorage.removeItem('lbb-ev')})}; /* ao sair, não deixa registros decifrados no aparelho */
 const h=location.hash.slice(1);if(['hoje','contatos','agenda','numeros','videos','repertorio','financeiro','config'].includes(h))setTimeout(()=>{if($('#app').style.display==='block')show(h)},800);
 })();
